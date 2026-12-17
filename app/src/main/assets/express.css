@@ -1,0 +1,105 @@
+/* 晴海 · 海岸线上的日与夜 */
+body[data-skin=express]{
+ --coast:url(express.webp);--base:#eef4fb;--text:#193451;--muted:#586f86;--line:#476b911f;
+ --tint:#357db812;--accent:#1467b2!important;--top:#193451;--edge:#d5e3f0;--card:#fff;
+ --good:#12745f;--warn:#b64437;--frost:#ffffffbc;--frost2:#fafdfdf5;--pass:#fffdf5;--stub:#ffdf9a;--track:#c5e8f5;
+ --shadow:0 5px 17px #305e8810,0 1px 2px #2d5c8810;--pin:#dd6945;
+}
+body.night[data-skin=express]{
+ --coast:url(midnight.webp);--base:#101a2b;--text:#edf3ff;--muted:#a4b6d1;--line:#88aed330;--tint:#92b9f91b;
+ --accent:#95c9ff!important;--top:#edf3ff;--edge:#354867;--card:#1b2b44;--good:#6ce2bb;--warn:#ff937b;
+ --frost:#182942d6;--frost2:#192844f5;--pass:#1b2c48;--stub:#314767;--track:#344d72;--pin:#fcb677;
+ --shadow:0 4px 18px #060e192e,0 1px 2px #09142447
+}
+body[data-skin=express]:before{background:var(--base)}
+body[data-skin=express]:after{opacity:0}
+[data-skin=express] .home.express-home{overflow:hidden;padding-bottom:calc(94px + var(--bottom))}
+.seascape{position:relative;margin-top:calc(-1 * var(--safe));height:calc(clamp(214px,67vw,366px) + var(--safe));padding-top:var(--safe);background:linear-gradient(180deg,#00376d70,transparent 45%),var(--coast) center 48%/cover no-repeat}
+.seascape:after{content:"";position:absolute;inset:auto 0 0;height:17%;background:linear-gradient(transparent,#062c5124);pointer-events:none}
+.express-home .seascape .head{padding:13px 19px;align-items:center;color:white}
+.journey-date{display:grid;gap:1px;color:#fff;text-shadow:0 1px 6px #084b8bbb}
+.journey-date small{font-size:12px;font-weight:600;letter-spacing:.07em}
+.journey-date strong{display:flex;align-items:center;gap:6px;font-size:27px;line-height:1.27;font-weight:720}
+.seascape .actions{gap:8px}
+.seascape .actions :is(.round,.lot-stamp){display:grid;place-items:center;background:#123b653d;border:1px solid #FFFFFF85;border-radius:16px;box-shadow:0 2px 5px #133c5a0c,inset 0 1px #ffffff21;backdrop-filter:blur(13px);width:40px;height:40px;color:white}
+.seascape .actions [data-a=add]{background:#fff;color:#1f5687;border-color:transparent}
+.seascape .lot-stamp>span{font:400 22px var(--brush-type);color:white;transform:none;background:none;border:0;box-shadow:none}
+.seascape .lot-stamp.drawn>span{color:#ffea99}
+.journey{position:relative;padding:0 16px;margin-top:-32px}
+.pass-deck{position:relative;isolation:isolate;touch-action:pan-y;filter:drop-shadow(0 7px 8px #1537571c)}
+.pass-back,.pass-back:after{position:absolute;content:"";inset:8px 9px -7px;z-index:-1;border-radius:20px;background:var(--track);border:1px solid var(--edge);transform:rotate(-1.55deg)}
+.pass-back:after{inset:-6px -4px 4px 4px;transform:rotate(2.8deg);background:var(--card)}
+.pass-card{width:100%;min-height:140px;display:flex;position:relative;align-items:stretch;border-radius:19px;background:var(--pass);color:var(--text);overflow:hidden;--stub-size:23%;transform-origin:50% 80%;
+ -webkit-mask-image:radial-gradient(circle at 77% 0,transparent 7px,black 7.6px),radial-gradient(circle at 77% 100%,transparent 7px,black 7.6px);-webkit-mask-composite:source-in;mask-composite:intersect;transition:transform calc(.33s * var(--motion)) cubic-bezier(.18,1.15,.3,1)}
+.pass-card:active{opacity:1;transform:scale(.987)}
+.pass-body{display:flex;flex:1;min-width:0;flex-direction:column;align-items:start;justify-content:center;padding:15px 16px 13px 19px;gap:6px;position:relative;isolation:isolate}
+.pass-body:before{content:"";position:absolute;inset:0;background:url(grain.svg);opacity:.045;z-index:-1;pointer-events:none}
+.pass-merchant{display:flex;align-items:center;gap:10px;max-width:100%;min-width:0}
+.pass-merchant strong,.pass-body>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pass-merchant strong{font-size:17px;font-weight:660}
+.pass-body>.amount{display:block;font-size:clamp(31px,9vw,39px);overflow:hidden;text-overflow:ellipsis}
+.pass-body>small{font-size:12px;color:var(--muted);font-weight:500}
+.pass-start{font-size:28px;font-weight:760;letter-spacing:.1em}
+.pass-stub{width:var(--stub-size);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:var(--stub);color:#614315;position:relative}
+.pass-stub:before{content:"";position:absolute;left:0;inset-block:10px;background:repeating-linear-gradient(#664b2060 0 4px,transparent 4px 8px);width:1.4px}
+.pass-stub>span{display:grid;place-items:center}
+.pass-stub b{font-size:15px;letter-spacing:.14em;padding-left:.14em}
+.pass-stub i{width:61%;max-width:60px;height:22px;margin-top:6px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 4.6px,transparent 4.6px 6px,currentColor 6px 9px,transparent 9px 11px,currentColor 11px 12px,transparent 12px 15px);opacity:.78}
+.pass-stub small{font:600 10px/1 monospace;letter-spacing:.26em;margin-left:.26em}
+.night .pass-stub{color:#ffe5b2}.night .pass-stub:before{background:repeating-linear-gradient(#cfdeff72 0 4px,transparent 4px 8px)}
+.pass-nav{display:flex;align-items:center;justify-content:center;gap:6px;height:51px;padding-top:6px;color:var(--muted)}
+.pass-nav button{display:flex;align-items:center;justify-content:center;min-width:40px;min-height:39px;font-size:12px;font-weight:550}
+.pass-nav button:disabled{opacity:.26}
+.pass-nav [data-a=latest]{min-width:76px;gap:8px;letter-spacing:.05em}
+.pass-nav [data-a=latest]:before,.pass-nav [data-a=latest]:after{content:"";height:1px;width:10px;background:var(--edge)}
+.journey-month,.rail-block,.rail-block .account{border:1px solid var(--edge);box-shadow:var(--shadow);background:var(--card);border-radius:22px}
+.journey-month{padding:16px 16px 7px;margin-bottom:12px}
+.pass-deck+.journey-month{margin-top:25px}
+.journey-month>div{display:flex;gap:12px;align-items:center;position:relative}
+.journey-month>div>button:not(.pet){flex:1;min-width:0;display:grid;gap:4px}
+.journey-month small{color:var(--muted);font-size:12px;display:flex;gap:1px;align-items:center}
+.journey-month>div b{font:650 21px/1.3 Arial,sans-serif;letter-spacing:-.5px;overflow-wrap:anywhere}
+.journey-month>div>button:nth-child(2) b{color:var(--good)}
+.journey-month .pet{width:50px;height:40px;align-self:flex-end}
+.line-budget{display:flex;align-items:center;gap:10px;min-height:38px;width:100%;margin-top:10px;padding:9px 0 2px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.line-budget span{overflow-wrap:anywhere;max-width:77%}.line-budget>i{flex:1;border-radius:6px;overflow:hidden;height:5px;background:var(--tint)}
+.line-budget i b{display:block;height:100%;background:var(--accent);border-radius:6px}
+.line-budget.over{color:var(--warn)}.line-budget.over i b{background:var(--warn)}
+.rail-block{margin:12px 0;padding:0 14px 8px}
+.rail-block .minihead{margin:0;padding:14px 1px 8px}
+.rail-block .minihead h3{font-size:16px}
+.rail-block .bill{border:0;box-shadow:none;margin:0;background:none;-webkit-mask-image:none;border-radius:0;border-bottom:1px solid var(--line)}
+.rail-block .bill:last-child{border:0}.rail-block .bill:before,.rail-block .bill:after,.rail-block .stub-right:before{display:none}
+.rail-block .bill{filter:none;min-height:66px}.rail-block .stub-left{padding-left:0;background:none;border:0;border-radius:0;mask:none;-webkit-mask:none}.rail-block .stub-right{align-items:end;mask:none;-webkit-mask:none}.rail-block .stub-right{padding-right:0;border:0;background:none}
+.rail-accounts{box-shadow:none;border:none;padding:0;background:none}
+[data-skin=express] .account-grid .account{border-radius:20px;border:1px solid var(--edge);padding:13px 15px;min-height:90px;gap:10px;box-shadow:var(--shadow);color:var(--text);background:var(--card)}
+[data-skin=express] .account-grid .account:after{content:"";position:absolute;width:56px;height:56px;right:-12px;top:-17px;border-radius:50%;background:repeating-linear-gradient(-45deg,#449eda26 0 2px,transparent 2px 5px);transform:rotate(4deg)}
+[data-skin=express] .account-grid .account.c0:after{background:repeating-linear-gradient(-45deg,#369c7a29 0 2px,transparent 2px 5px)}
+[data-skin=express] .account-grid .account:before{display:none}
+[data-skin=express] .account-grid .account.c0 .logo i{background:#16ad63!important}
+[data-skin=express] .account-grid .account{filter:none}
+[data-skin=express] .identity{padding:11px 14px}
+[data-skin=express] .hist i{background:linear-gradient(#65b3ed,#2876b9)}
+[data-skin=express] .day.picked:after{background:var(--accent)}
+[data-skin=express] .account>div{font-size:13px}
+[data-skin=express] .rail,[data-skin=express] .search{border-radius:22px;border-color:var(--edge);box-shadow:0 4px 16px #1238621e}
+[data-skin=express] .lens{background:var(--tint);border-radius:17px;box-shadow:none}
+[data-skin=express] .search{background:#2069a7;color:white;border-color:#1c649f}
+[data-skin=express] .plain .head,[data-skin=express] .cal .head{color:var(--text)}
+[data-skin=express] :is(.plain,.cal) .round{border-radius:16px;background:var(--card);border:1px solid var(--edge)}
+[data-skin=express] :is(.distribution,.calendar-box,.identity,.statement,.plain>.rows,.panel .rows,.wealth){background:var(--card);border-radius:21px;border:1px solid var(--edge);box-shadow:var(--shadow)}
+[data-skin=express] .wealth{padding:18px;margin:12px 0}
+[data-skin=express] .statement{color:var(--text)}
+[data-skin=express] .statement:before{opacity:.06}
+[data-skin=express] .minihead button{color:var(--accent)}
+[data-skin=express] .panel{border-radius:26px 26px 0 0}
+[data-skin=express] .cal .day.picked{background:var(--accent);color:var(--card)}
+[data-skin=express] .cal .day.picked small{color:var(--card);background:var(--accent)}
+@media(max-width:355px){
+ .express-home .seascape .head{padding-inline:13px}.journey-date strong{font-size:23px}
+ .seascape .actions{gap:5px}.seascape .actions :is(.round,.lot-stamp){width:36px;height:37px;border-radius:14px}
+ .journey{padding-inline:11px}.pass-body{padding:13px}.pass-card{min-height:126px}
+ .journey-month{padding-inline:12px}.journey-month>div b{font-size:18px}
+ .journey-month>div{gap:6px}.journey-month .pet{width:43px;height:36px}
+}
+@media(min-width:600px){.seascape{height:calc(383px + var(--safe))}.journey{margin-top:-52px;padding-inline:26px}.pass-body{padding-left:28px}}

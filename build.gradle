@@ -1,0 +1,4 @@
+buildscript {
+ repositories { google(); maven { url 'https://maven.aliyun.com/repository/public' }; mavenCentral() }
+ dependencies { classpath 'com.android.tools.build:gradle:9.0.1' }
+}

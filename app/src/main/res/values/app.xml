@@ -1,0 +1,10 @@
+<resources>
+<style name="App" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:fontFamily">sans</item><item name="android:colorAccent">#2665CE</item>
+    <item name="android:windowBackground">#F8ECE2</item><item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">@android:color/transparent</item><item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowNoTitle">true</item><item name="android:windowActionModeOverlay">true</item>
+</style>
+<string name="desc">仅在微信和支付宝显示支付结果时，识别商户、金额和收支状态，自动记入本机账本。不会点击或代你支付。默认不截图。另行同意后可在支付结果窗口本机识图，快速识别会在通知到达前核对成功页，图像用完即释放。可随时关闭。</string>
+<color name="apricot">#EE8B60</color><color name="ink">#282C30</color>
+</resources>
