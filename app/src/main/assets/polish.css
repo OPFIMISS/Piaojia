@@ -92,4 +92,10 @@ body[data-skin=letter] .paper .tear .seal-ink{display:flex;flex-direction:column
 @media(max-width:360px){body[data-skin=letter] .paper .tear{width:40px;height:40px;right:22px;bottom:20px}body[data-skin=letter] .paper .tear .seal-ink{font-size:13px}}
 body[data-skin=letter] .amount,body[data-skin=letter] .amount small,body[data-skin=jade] .amount,body[data-skin=jade] .amount small{font-family:Arial,Roboto,sans-serif!important;font-variant-numeric:lining-nums tabular-nums!important}
 .choice-list button:focus-visible{outline-offset:-3px}
+.choice-list.brand-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:5px;padding:6px;position:relative}
+.choice-list.brand-grid button{flex-direction:column;justify-content:center;position:relative;gap:7px;min-height:84px;padding:8px 1px;border:0;border-radius:14px;font-size:12px;text-align:center}
+.choice-list.brand-grid button>span:not(.logo){flex:none;line-height:1.2}
+.brand-grid button>.i:first-child{width:34px;height:34px;padding:5px;color:var(--accent)}
+.brand-grid button>.i:last-child{position:absolute;right:4px;top:4px;background:var(--accent);color:var(--base);padding:3px;border-radius:50%;width:18px;height:18px}
+.brand-grid .empty{grid-column:1/-1}
 body[data-skin=jade] .cal-total>span{background:var(--frost2);border-radius:14px;padding:5px 9px}

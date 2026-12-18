@@ -25,10 +25,11 @@ function openDrawer(title,items,selected,choose,source=null,searchable=false){
  const root=document.createElement('div');root.className='choice-layer'
  root.innerHTML='<div class="choice-shade"></div><section class="choice-sheet" role="dialog" aria-modal="true" aria-label="'+h(title)+'"><div class="choice-grip"><i></i><div><button type="button" aria-label="取消">'+icon('x',20)+'</button><h2>'+h(title)+'</h2><span></span></div></div>'+((searchable||items.length>12)?'<label class="choice-search">'+icon('search',19)+'<input type="search" autocomplete="off" placeholder="搜索'+h(title)+'" aria-label="搜索'+h(title)+'"></label>':'')+'<div class="choice-list" role="listbox" aria-label="'+h(title)+'"></div></section>'
  const list=$('.choice-list',root),sheet=$('.choice-sheet',root),grip=$('.choice-grip',root)
+ if(items.some(item=>item.brandPattern))list.classList.add('brand-grid')
  function fill(q=''){
-  q=q.toLowerCase().trim()
+  q=q.normalize('NFKC').toLowerCase().trim()
   list.innerHTML=items.map((x,i)=>{
-   if(q&&!(x.label+' '+(x.note||'')+' '+x.id).toLowerCase().includes(q))return ''
+   if(q&&!(x.label+' '+(x.note||'')+' '+x.id).toLowerCase().includes(q)&&!x.brandPattern?.test(q))return ''
    const on=String(x.id)===String(selected)
    return '<button type="button" role="option" aria-selected="'+on+'" data-choice="'+i+'">'+(x.logo?logo({logo:x.logo},34):x.symbol?icon(x.symbol,20):'')+'<span>'+h(x.label)+(x.note?'<small>'+h(x.note)+'</small>':'')+'</span>'+(on?icon('check',21):'')+'</button>'
   }).join('')||'<div class="empty">没有匹配项</div>'
@@ -70,7 +71,7 @@ function closeDrawer(animate=true){
  return true
 }
 function logoDrawer(b){
- openDrawer('应用图标',[{id:'',label:'自动匹配',symbol:'sparkles'},...logos.map(([id,,label])=>({id,label,logo:id}))],chosenLogo,id=>{
+ openDrawer('应用图标',[{id:'',label:'自动匹配',symbol:'sparkles'},...logos.map(([id,brandPattern,label])=>({id,label,logo:id,brandPattern}))],chosenLogo,id=>{
   chosenLogo=id;const node=$('#logo-pick');if(node)node.outerHTML=logoPicker()
  },b,true)
 }

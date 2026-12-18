@@ -67,6 +67,7 @@ final class Book extends SQLiteOpenHelper {
             if(changes.optJSONObject("cfg")!=null)saveCfg(changes.getJSONObject("cfg"));
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
+        if(replace)MerchantDraft.clear();
         if(changes.has("cfg"))PageService.setEnabled(cfg().optBoolean("access",true));
         changed();
     }
@@ -74,7 +75,7 @@ final class Book extends SQLiteOpenHelper {
         app.sendBroadcast(new Intent(CHANGED).setPackage(app.getPackageName()));
         TicketWidget.refresh(app);
     }
-    static boolean generic(String s){return s.matches("(微信|支付宝)(支付|收款|转账|退款|红包|互转)?|未识别|未知商户|未识别商户|待补商户");}
+    static boolean generic(String s){return s.isEmpty()||s.matches("(微信|支付宝)(支付|收款|转账|退款|红包|互转)?|银行卡支付|未识别|未知商户|未识别商户|待补商户|商户待补充");}
     static String norm(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[\\s（）()·-]","");}
     static boolean eqName(String a,String b){return norm(a).equals(norm(b));}
     private JSONObject rule(JSONObject cfg,Trade t){
@@ -83,25 +84,71 @@ final class Book extends SQLiteOpenHelper {
         JSONObject item=r.optJSONObject(t.name);if(item!=null&&!generic(t.name)&&item.optString("kind","out").equals(t.kind))return item;
         return null;
     }
-    /** Re-read and compare under the same lock as auto-enrichment and sync. */
-    synchronized boolean saveMerchant(JSONObject request)throws JSONException{
+    private JSONObject merchantChange(JSONObject request){
         JSONObject row=getRow(request.optString("id"));
         String n=request.optString("n").trim();
         if(n.isEmpty()||generic(n)||n.length()>80||row.optBoolean("manual")||row.optBoolean("deleted")||
                 !generic(row.optString("n"))||!row.optString("src").matches("通知|页面")||
                 !"posted".equals(row.optString("state"))||row.optLong("t")!=request.optLong("t")||
                 row.optLong("amt")!=request.optLong("amt")||!row.optString("channel").equals(request.optString("channel"))||
-                !row.optString("kind").equals(request.optString("kind")))return false;
+                !row.optString("kind").equals(request.optString("kind"))||
+                request.has("updated")&&request.optLong("updated")!=row.optLong("updated"))return null;
+        if(request.has("scanAt")&&!uniqueScan(row,request))return null;
         String category=row.optString("cat");
-        if(category.isEmpty()||"未分类".equals(category))category=request.optString("cat","未分类");
-        writeRow(put(row,"n",n,"cat",category,"manual",true),true);
+        if(!row.optBoolean("categoryChosen")&&(category.isEmpty()||"未分类".equals(category)))category=request.optString("cat","未分类");
+        return put(row,"n",n,"cat",category,"manual",true);
+    }
+    private static boolean scanChannelMatches(JSONObject row,JSONObject request){
+        String channel=request.optString("scanChannel"),old=row.optString("channel");
+        return channel.isEmpty()||old.isEmpty()||channel.equals(old)||
+                row.optBoolean("bankNotice")&&"银行卡".equals(old)&&channel.matches("微信|支付宝")||
+                request.optBoolean("scanBank")&&"银行卡".equals(channel)&&old.matches("微信|支付宝");
+    }
+    // Recheck under the same write transaction in case a second receipt arrived during OCR.
+    private boolean uniqueScan(JSONObject row,JSONObject request){
+        long start=request.optLong("scanAt")/60000*60000;
+        if(start<=0||row.optLong("t")/60000!=start/60000||row.optBoolean("timeUnknown"))return false;
+        if(!scanChannelMatches(row,request))return false;
+        try(Cursor rows=getReadableDatabase().rawQuery("SELECT data FROM bills WHERE t>=? AND t<? AND id<>?",
+                new String[]{Long.toString(start),Long.toString(start+60000),row.optString("id")})){
+            while(rows.moveToNext()){
+                JSONObject other=obj(rows.getString(0));
+                if(other.optBoolean("deleted")||other.optBoolean("timeUnknown")||other.optBoolean("future"))continue;
+                if(other.optLong("amt")==row.optLong("amt")&&other.optString("kind").equals(row.optString("kind"))&&
+                        scanChannelMatches(other,request))return false;
+            }
+        }
+        return true;
+    }
+    synchronized boolean saveMerchant(JSONObject request)throws JSONException{
+        return saveMerchants(new JSONArray().put(request));
+    }
+    /** Re-read every target under one transaction. A stale selection rolls the batch back. */
+    synchronized boolean saveMerchants(JSONArray requests)throws JSONException{
+        if(requests.length()==0)return false;
+        Set<String> ids=new HashSet<>();
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(int i=0;i<requests.length();i++){
+                JSONObject change=merchantChange(requests.getJSONObject(i));
+                if(change==null||!ids.add(change.getString("id")))return false;
+                writeRow(change,true);
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+        PageService.corrected(app,ids);
         changed();return true;
     }
     // Enrich only a specific existing debit, never insert here.
-    synchronized boolean fillMerchant(String id,String channel,long cents,String name,String session){
+    synchronized String fillMerchant(String id,String channel,long cents,String name,String session){
         JSONObject prefs=cfg(),a=getRow(id);
-        if(!prefs.optBoolean("access",true)||("通知".equals(a.optString("src"))&&!prefs.optBoolean("listen",true))||
-           !Match.canFill(a,channel,cents,name,System.currentTimeMillis()))return false;
+        if(!prefs.optBoolean("access",true)||("通知".equals(a.optString("src"))&&!prefs.optBoolean("listen",true)))
+            return "识别通道已暂停";
+        long now=System.currentTimeMillis();
+        if(a.length()==0||a.optBoolean("manual")||a.optBoolean("deleted"))return "原账已修改或删除";
+        if(!generic(a.optString("n")))return "原账已有商户";
+        if(now-a.optLong("t")>15000)return "商户识别结果已超时";
+        if(!Match.canFill(a,channel,cents,name,now))return "交易信息不匹配";
         long at=a.optLong("t");
         try(Cursor rows=getReadableDatabase().rawQuery("SELECT data FROM bills WHERE t BETWEEN ? AND ? AND id<>?",
                  new String[]{""+(at-12000),""+(at+12000),id})){
@@ -109,23 +156,93 @@ final class Book extends SQLiteOpenHelper {
                 JSONObject other=obj(rows.getString(0));
                 if(!other.optBoolean("deleted")&&other.optString("channel").equals(channel)&&
                    other.optString("kind").equals("out")&&other.optLong("amt")==cents&&
-                   other.optString("src").matches("页面|通知")&&generic(other.optString("n")))return false;
+                   other.optString("src").matches("页面|通知")&&generic(other.optString("n")))return "同时存在多笔缺少商户的同额支出";
             }
         }
         Trade t=new Trade();t.name=name;t.kind="out";t.cat=Trade.category(name,"out");
         JSONObject saved=rule(prefs,t);
         put(a,"n",name,"cat",a.optBoolean("categoryChosen")?a.optString("cat"):saved==null?t.cat:saved.optString("cat",t.cat),
             "paired",a.optBoolean("paired")||"通知".equals(a.optString("src")),"pageSession",session);
-        try{writeRow(a,true);}catch(JSONException e){return false;}
-        changed();Feedback.enriched(app,a,prefs);return true;
+        try{writeRow(a,true);}catch(JSONException|SQLiteException error){return "商户保存失败";}
+        changed();Feedback.enriched(app,a,prefs);return "";
     }
     private void followMerchant(Trade t,JSONObject row){
-        if(!"out".equals(t.kind)||!"posted".equals(row.optString("state"))||
-           row.optBoolean("deleted")||row.optBoolean("manual")||row.optLong("amt")<=0)return;
+        if(!"out".equals(t.kind)||row.optBoolean("deleted")||row.optBoolean("manual"))return;
+        String id=row.optString("id");
+        RecognitionLog.record(app,id,t.channel,t.source,t.payee.reason);
+        if(!"posted".equals(row.optString("state"))||row.optLong("amt")<=0){
+            RecognitionLog.record(app,id,t.channel,"入账",row.optString("reason").equals("可能重复")?"同额交易待确认":"交易信息待确认");
+            return;
+        }
         boolean notice="通知".equals(t.source)||"通知".equals(row.optString("src"))||row.optBoolean("paired");
-        if(generic(row.optString("n")))PageService.observe(app,row.optString("id"),t.channel,row.optLong("amt"),row.optLong("t"),notice);
-        else if("通知".equals(t.source))PageService.note(app,generic(t.name)?"已与支付页商户匹配":"通知已识别商户");
-        else PageService.note(app,"支付页已识别商户");
+        if(t.backgroundDebit){
+            String reason=generic(row.optString("n"))?"已记录扣款，通知未提供可靠商户":"已从通知记录扣款和商户";
+            RecognitionLog.record(app,id,t.channel,t.bankNotice?"银行短信通知":"后台扣费",reason);
+            PageService.resolved(app,id,reason);return;
+        }
+        if(generic(row.optString("n")))PageService.observe(app,id,t.channel,row.optLong("amt"),row.optLong("t"),notice);
+        else{
+            String reason=generic(t.name)?"已匹配已有商户":t.source+"已识别商户";
+            RecognitionLog.record(app,id,t.channel,"入账",reason);
+            PageService.resolved(app,id,reason);
+        }
+    }
+    private String noticeRow(SQLiteDatabase db,Trade trade,long now){
+        String found="";
+        for(String digest:trade.noticeKeys){
+            String prefix="notice/"+digest+"/";
+            try(Cursor cursor=db.rawQuery("SELECT k FROM seen WHERE k GLOB ? AND t>=?",
+                    new String[]{prefix+"*",Long.toString(now-15000)})){
+                while(cursor.moveToNext()){
+                    String id=cursor.getString(0).substring(prefix.length());
+                    if(found.equals(id)||!Match.noticeUpdate(getRow(id),trade))continue;
+                    if(!found.isEmpty())return null;
+                    found=id;
+                }
+            }
+        }
+        return found;
+    }
+    private void linkNotice(SQLiteDatabase db,Trade trade,String id,long now){
+        if(trade.amount<=0||trade.supplementOnly)return;
+        for(String digest:trade.noticeKeys)db.execSQL("INSERT OR REPLACE INTO seen VALUES(?,?)",
+                new Object[]{"notice/"+digest+"/"+id,now});
+    }
+    private Match.Decision pairBank(SQLiteDatabase db,Trade t,long now)throws JSONException{
+        if(!"out".equals(t.kind)||t.pending||t.supplementOnly||t.amount<=0)return Match.Decision.DISTINCT;
+        JSONObject only=null;
+        try(Cursor cursor=db.rawQuery("SELECT data FROM bills WHERE t BETWEEN ? AND ?",
+                new String[]{Long.toString(t.time-90000),Long.toString(t.time+90000)})){
+            while(cursor.moveToNext()){
+                JSONObject row=obj(cursor.getString(0));
+                Match.Decision result=Match.bankPair(row,t);
+                if(result==Match.Decision.DISTINCT)continue;
+                if(only!=null||result==Match.Decision.REVIEW)return Match.Decision.REVIEW;
+                only=row;
+            }
+        }
+        if(only==null)return Match.Decision.DISTINCT;
+        String id=only.getString("id");
+        linkNotice(db,t,id,now);
+        boolean enrich=!only.optBoolean("manual")&&generic(only.optString("n"))&&!generic(t.name);
+        if(!only.optBoolean("manual")){
+            if(enrich){
+                JSONObject saved=rule(cfg(),t);
+                put(only,"n",t.name);
+                if(!only.optBoolean("categoryChosen")&&"未分类".equals(only.optString("cat")))
+                    put(only,"cat",saved==null?t.cat:saved.optString("cat",t.cat));
+            }
+            if(!t.bankNotice){
+                if("银行卡".equals(only.optString("channel")))put(only,"channel",t.channel);
+                if(only.optString("ref").isEmpty()&&!t.ref.isEmpty())put(only,"ref",t.ref);
+            }
+            put(only,"bankPaired",true);
+            writeRow(only,true);
+        }
+        RecognitionLog.record(app,id,only.optString("channel"),"银行短信通知",enrich?"扣款与原账一致，已补全商户":"扣款已匹配原账，未重复入账");
+        if(enrich){PageService.resolved(app,id,"扣款通知已补全商户");Feedback.enriched(app,only,cfg());}
+        changed();
+        return Match.Decision.MERGE;
     }
     synchronized void record(Trade t,String fingerprint){
         if(t==null)return;
@@ -138,27 +255,55 @@ final class Book extends SQLiteOpenHelper {
         JSONObject row=null;
         try{
             String event=key(fingerprint);
-            if(DatabaseUtils.longForQuery(db,"SELECT count(*) FROM seen WHERE k=?",new String[]{event})>0)return;
+            String linked=noticeRow(db,t,now);
+            if(linked==null){
+                RecognitionLog.record(app,id,t.channel,"通知更新","匹配到多笔原账，未合并");
+                return;
+            }
+            if(t.supplementOnly){
+                if(linked.isEmpty()){
+                    RecognitionLog.record(app,id,t.channel,"通知更新","仅收到商户信息，找不到匹配的原账");
+                    return;
+                }
+                t.amount=getRow(linked).optLong("amt");
+            }
+            if(linked.isEmpty()&&DatabaseUtils.longForQuery(db,"SELECT count(*) FROM seen WHERE k=?",new String[]{event})>0)return;
             db.execSQL("DELETE FROM seen WHERE t<?",new Object[]{now-86400000L*7});
-            db.execSQL("INSERT INTO seen VALUES(?,?)",new Object[]{event,now});
-            boolean conflict=false;
+            db.execSQL("INSERT OR REPLACE INTO seen VALUES(?,?)",new Object[]{event,now});
+            Match.Decision bank=linked.isEmpty()?pairBank(db,t,now):Match.Decision.DISTINCT;
+            if(bank==Match.Decision.MERGE){db.setTransactionSuccessful();return;}
+            boolean conflict=bank==Match.Decision.REVIEW;
             JSONObject upgrade=null;
-            try(Cursor c=db.rawQuery("SELECT data FROM bills WHERE t BETWEEN ? AND ? ORDER BY t DESC",new String[]{""+(t.time-180000),""+(t.time+180000)})){
+            try(Cursor c=linked.isEmpty()?
+                    db.rawQuery("SELECT data FROM bills WHERE t BETWEEN ? AND ? ORDER BY t DESC",new String[]{""+(t.time-180000),""+(t.time+180000)}):
+                    db.rawQuery("SELECT data FROM bills WHERE id=?",new String[]{linked})){
                 while(c.moveToNext()){
                     JSONObject a=obj(c.getString(0));if(!a.optString("channel").equals(t.channel)||!a.optString("kind").equals(t.kind))continue;
+                    if(linked.isEmpty()&&a.optBoolean("bankNotice")!=t.bankNotice&&!a.optBoolean("bankPaired"))continue;
                     boolean ref=!t.ref.isEmpty()&&t.ref.equals(a.optString("ref"));
                     if(!ref&&!t.ref.isEmpty()&&!a.optString("ref").isEmpty())continue;
                     boolean samePage=!t.pageSession.isEmpty()&&t.pageSession.equals(a.optString("pageSession"));
+                    boolean sameNotice=!linked.isEmpty()&&linked.equals(a.optString("id"));
+                    if(sameNotice&&(a.optBoolean("manual")||a.optBoolean("deleted"))){
+                        RecognitionLog.record(app,linked,t.channel,"通知更新","原账已修改或删除，未覆盖");
+                        db.setTransactionSuccessful();return;
+                    }
                     if(!ref&&!a.optString("src").matches("通知|页面"))continue;
                     boolean cross=!a.optString("src").equals(t.source);
                     boolean same=eqName(t.name,a.optString("n"));
                     long diff=Math.abs(a.optLong("t")-t.time);
                     if(!ref&&(a.optLong("amt")!=t.amount||diff>90000)) continue;
-                    Match.Decision decision=samePage?Match.Decision.MERGE:Match.compare(a.optString("ref"),t.ref,cross,a.optBoolean("paired"),same,generic(t.name)||generic(a.optString("n")),a.optLong("amt")==t.amount,diff);
+                    Match.Decision decision=samePage||sameNotice?Match.Decision.MERGE:Match.compare(a.optString("ref"),t.ref,cross,a.optBoolean("paired"),same,generic(t.name)||generic(a.optString("n")),a.optLong("amt")==t.amount,diff);
                     if(decision==Match.Decision.DISTINCT)continue;
                     if(decision==Match.Decision.MERGE){
-                        if(!a.optBoolean("deleted")&&!a.optBoolean("manual")&&a.optString("state").equals("review")&&!t.pending){upgrade=a;break;}
-                        boolean enriched=!a.optBoolean("manual")&&!a.optBoolean("deleted")&&generic(a.optString("n"))&&!generic(t.name);
+                        if(!a.optBoolean("deleted")&&!a.optBoolean("manual")&&a.optString("state").equals("review")&&!t.pending&&
+                                !"可能重复".equals(a.optString("reason"))){upgrade=a;break;}
+                        boolean enriched=!t.pending&&!a.optBoolean("manual")&&!a.optBoolean("deleted")&&generic(a.optString("n"))&&!generic(t.name);
+                        linkNotice(db,t,a.optString("id"),now);
+                        if(sameNotice&&!enriched){
+                            if(!generic(t.name)&&!same)RecognitionLog.record(app,linked,t.channel,"通知更新","原账已有商户，未覆盖");
+                            db.setTransactionSuccessful();return;
+                        }
                         if(enriched){
                             JSONObject remembered=rule(cfg,t);
                             put(a,"n",t.name,"cat",a.optBoolean("categoryChosen")?a.optString("cat"):remembered==null?t.cat:remembered.optString("cat",t.cat));
@@ -177,7 +322,7 @@ final class Book extends SQLiteOpenHelper {
                             }
                             writeRow(a,true);changed();
                             if(enriched){
-                                PageService.note(app,"已从"+t.source+"补全商户");
+                                RecognitionLog.record(app,a.optString("id"),t.channel,sameNotice?"通知更新":t.source,"已补全原账");
                                 Feedback.enriched(app,a,cfg);
                             }
                         }
@@ -186,6 +331,7 @@ final class Book extends SQLiteOpenHelper {
                     conflict=true;
                 }
             }
+            if(t.supplementOnly)return;
             if(!t.ref.isEmpty()){
                 String txnKey=key(t.channel+"|"+t.kind+"|"+t.ref);
                 if(upgrade==null&&DatabaseUtils.longForQuery(db,"SELECT count(*) FROM seen WHERE k=?",new String[]{txnKey})>0){db.setTransactionSuccessful();return;}
@@ -206,8 +352,12 @@ final class Book extends SQLiteOpenHelper {
                 if(t.ref.isEmpty())t.ref=upgrade.optString("ref");
             }
             row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",account,"note",t.account.isEmpty()?"":"支付方式 · "+t.account,"src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
-            writeRow(row,true);db.setTransactionSuccessful();
-        }catch(Exception e){row=null;}finally{db.endTransaction();}
+            if(t.bankNotice)row.put("bankNotice",true);
+            if(t.backgroundDebit)row.put("backgroundDebit",true);
+            writeRow(row,true);linkNotice(db,t,id,now);db.setTransactionSuccessful();
+        }catch(Exception e){
+            row=null;RecognitionLog.record(app,id,t.channel,"入账","保存失败，未写入本次变更");
+        }finally{db.endTransaction();}
         if(row!=null){
             followMerchant(t,row);
             changed();

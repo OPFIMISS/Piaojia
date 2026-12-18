@@ -7,7 +7,7 @@ const p=await browser.newPage({viewport:{width:393,height:852},deviceScaleFactor
 p.on('pageerror',e=>console.error('页面错误',e.message))
 p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,160))})
 const root=path.resolve(__dirname,'..')
-const out=path.join(root,'界面预览','3.0')
+const out=path.join(root,'界面预览','3.5')
 fs.mkdirSync(out,{recursive:true})
 const shot=async name=>{await p.waitForTimeout(540);await p.screenshot({path:path.join(out,name+'.png')})}
 await p.route('https://piaojia.local/**',route=>{let rel=new URL(route.request().url()).pathname.slice(1);if(!rel||rel.includes('..'))return route.abort();return route.fulfill({path:path.join(root,'app/src/main/assets',rel)})})
@@ -19,6 +19,13 @@ let rows=[['蜜雪冰城','饮品',600,0],['ChatGPT Plus','AI',14900,1],['Steam'
 cfg.subs=[{id:'phone',n:'中国电信',cat:'通讯',logo:'chinatelecom',type:'life',cycle:'month',start:day(offset(t,2)),amt:5900,lead:1},{id:'water',n:'水费',cat:'居家',type:'life',preset:'water',cycle:'month',start:day(offset(t,5)),flex:true,amt:0,lead:1},{id:'plan1',n:'Claude Max 5x',cat:'AI',amt:83431,start:day(offset(t,6)),cycle:'month',orig:'124.99',currency:'USD',lead:1,renew:true},{id:'plan2',n:'DeepSeek API',cat:'API',amt:5000,start:day(offset(t,9)),cycle:'month',lead:1,renew:true}]
 commit(rows,true);draw()
 })
+if(process.argv.includes('--sketch')){
+ await p.evaluate(()=>setCfg({skin:'sketch',theme:'light'}));await shot('手绘本-日间')
+ await p.evaluate(()=>setCfg({theme:'dark'}));await p.locator('.market-cat').click({timeout:3000});await shot('手绘本-夜间')
+ await p.setViewportSize({width:320,height:700})
+ console.log(await p.evaluate(()=>{fanData().r.n='青禾早市餐饮管理有限公司（春风路店）';draw();return [document.querySelector('.sketch-entry').innerText,page.scrollWidth,page.clientWidth]}))
+ await browser.close();return
+}
 await shot('01-概览');await p.evaluate(()=>jump(1));await shot('02-日历');await p.evaluate(()=>jump(2));await shot('03-报告');await p.evaluate(()=>jump(3));await shot('04-钱包')
 await p.evaluate(()=>{jump(0);setCfg({theme:'dark',mascot:'ash'});chooseTicket(upcoming(60)[0])});await shot('05-夜间')
 await p.evaluate(()=>{setCfg({theme:'light',skin:'letter',mascot:'mint'});currentId='demo0';draw()});await shot('06-信笺')

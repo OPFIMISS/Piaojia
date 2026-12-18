@@ -31,7 +31,7 @@ function draw(moving=false){
   next.animate([{opacity:0,transform:'translate3d('+(7*sign)+'px,'+(10*sign)+'px,0)'},{opacity:1,transform:'translate3d(0,0,0)'}],{duration,easing:'cubic-bezier(.18,.66,.25,1)'})
  }
  page.replaceChildren(next);page.scrollTop=moving?0:y;renderedTab=tab
- if(tab===0){if(cfg.skin==='jade')bindJade();else if(cfg.skin==='silk')bindSilk();else if(cfg.skin==='express')bindExpress();else bindFan()}
+ if(tab===0){if(cfg.skin==='jade')bindJade();else if(cfg.skin==='silk')bindSilk();else if(cfg.skin==='express'||cfg.skin==='sketch')bindExpress();else bindFan()}
  $$('.amount',next).forEach(styleMoney)
 }
 function heading(title,buttons='',sub=''){
@@ -40,11 +40,35 @@ function heading(title,buttons='',sub=''){
 }
 function miniHead(n,r='',action='',v=''){return '<div class="minihead"><h3>'+h(n)+'</h3>'+(action?'<button '+act(action,v)+'>'+h(r)+icon('chevron-right',15)+'</button>':'<span>'+h(r)+'</span>')+'</div>'}
 function empty(ic,t,b='',a=''){return '<div class="empty">'+icon(ic,33)+'<div>'+h(t)+'</div>'+(b?cap(a,b,'','text'):'')+'</div>'}
-function bill(r){
- let action=r.future?'subscription':'detail', desc=[cfg.skin==='jade'&&!r.future&&tab===1&&day(r.t)===selected?billTime(r):short(r.t),r.future?planLabel(r):r.cat,r.future?'':r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · ')
+function bill(r,grouped=false){
+ let action=r.future?'subscription':'detail', desc=[!r.future&&(grouped===true||cfg.skin==='jade'&&tab===1&&day(r.t)===selected)?billTime(r):short(r.t),r.future?planLabel(r):r.cat,r.future?'':r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · ')
  return '<button class="bill '+(r.future?'future':'')+'" '+act(action,r.future?r.sub:r.id)+'><div class="stub-left">'+logo(r,41)+'<div class="copy"><strong>'+h(noMerchant(r)?'商户待补充':r.n)+'</strong><small>'+h(desc)+'</small></div></div><div class="stub-right '+(r.kind==='in'||r.kind==='refund'?'income':'')+'"><strong>'+h(r.future?planPrice(r):(['in','refund'].includes(r.kind)?'+':'')+cash(r.amt))+'</strong>'+(r.state==='review'?'<small class="warn">待确认</small>':r.future?'<small>待付</small>':r.orig?'<small>'+h(cfg.hide?'••••':r.currency+' '+r.orig)+'</small>':r.kind!=='out'?'<small>'+h(kinds[r.kind])+'</small>':'')+'</div></button>'
 }
-function list(rows){return rows.map(bill).join('')}
+function list(rows){return rows.map(row=>bill(row)).join('')}
+function historyDays(count,end=today()){
+ const start=day(offset(dateOf(end),1-count)),groups=new Map()
+ for(const row of data){
+  if(row.state==='review'||row.future||row.deleted)continue
+  const key=day(row.t)
+  if(key<start||key>end)continue
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(row)
+ }
+ return groups
+}
+function historyList(count,end=today(),includeEmpty=false){
+ const groups=historyDays(count,end)
+ if(includeEmpty&&!groups.has(end))groups.set(end,[])
+ const dates=[...groups.keys()].sort().reverse()
+ if(!dates.length)return empty('receipt-text',data.length?'近 '+count+' 天没有账单':'还没有流水',data.length?'查看全部':'导入账单',data.length?'search':'import')
+ return '<div class="history-days">'+dates.map(key=>{
+  const rows=groups.get(key),date=dateOf(key)
+  const label=key===today()?'今天':key===day(offset(Date.now(),-1))?'昨天':week(date)
+  const out=sum(rows,spend),inc=sum(rows,earned)
+  const summary=[out?'支出 '+cash(out):'',inc?'收入 '+cash(inc):''].filter(Boolean).join(' · ')||rows.length+' 笔'
+  return '<section class="history-day" data-day="'+key+'"><div class="history-head"><b>'+short(date)+' '+label+'</b><span>'+h(summary)+'</span></div>'+(rows.length?rows.map(row=>bill(row,true)).join(''):cap('addDate','＋ 记一笔',key,'soft wide'))+'</section>'
+ }).join('')+'</div>'
+}
 function meter(used,limit){
  if(!limit)return '<button class="budget-start" '+act('budget')+'>'+icon('target',19)+'<span>设置本月预算</span>'+icon('chevron-right',16)+'</button>'
  let left=limit-used
@@ -71,7 +95,8 @@ function ruler(t){
 function overview(){
  const {r,combined}=fanData(),t=r?.t||Date.now(),m=month(t),rs=rowsFor(m),out=sum(rs,spend),inc=sum(rs,earned),review=data.filter(r=>r.state==='review').length,subs=upcoming(90)
  let actions=fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','新增','','round')
- let blocks={accounts:accounts(),recent:miniHead('最近账单','全部','search')+(data.length?list(data.slice(0,4)):empty('receipt-text','还没有流水','导入账单','import')),subs:miniHead('周期账单',subs.length?subs.length+' 笔':'管理','subs')+(subs.length?list(subs.slice(0,3)):cap('planTemplates','＋ 添加周期账单','','soft wide'))}
+ let blocks={accounts:accounts(),recent:miniHead('最近账单 · 7 天','全部','search')+historyList(7),subs:miniHead('周期账单',subs.length?subs.length+' 笔':'管理','subs')+(subs.length?list(subs.slice(0,3)):cap('planTemplates','＋ 添加周期账单','','soft wide'))}
+ if(cfg.skin==='sketch')return sketchOverview(r,t,m,out,inc,review,blocks,combined,actions)
  if(cfg.skin==='express')return expressOverview(r,t,m,rs,out,inc,review,blocks,combined)
  if(cfg.skin==='silk')return silkOverview(r,t,m,rs,out,inc,review,blocks,combined)
  if(cfg.skin==='jade')return jadeOverview(r,t,m,rs,out,inc,review,blocks)
@@ -82,7 +107,7 @@ function chooseTicket(r,dir=1){
  currentId=r.id;draw();page.scrollTop=0
  if(cfg.skin==='jade'){jadeTurn(dir);return}
  if(cfg.skin==='silk'){silkTurn(dir);return}
- if(cfg.skin==='express'){expressTurn(dir);return}
+ if(cfg.skin==='express'||cfg.skin==='sketch'){expressTurn(dir);return}
  if(motionEnabled())$('.front')?.animate([{transform:'translateX('+dir*45+'px) rotate('+dir*8+'deg) scale(.94)',opacity:.4},{transform:'translateX('+dir*-4+'px) rotate('+dir*-.9+'deg) scale(1.02)',offset:.7},{transform:'none',opacity:1}],{duration:360,easing:'cubic-bezier(.2,.75,.28,1)'})
 }
 let suppress=0
@@ -110,6 +135,11 @@ function bindFan(){
  }
  deck.onpointerup=up;deck.onpointercancel=()=>{down=false;front.style.transform='';marks.style.transform=''}
 }
+function calendarAnchor(key){
+ const current=month(Date.now())
+ if(key===current)return today()
+ return key<current?day(new Date(Number(key.slice(0,4)),Number(key.slice(5)),0)):key+'-01'
+}
 function calendar(){
  let d=dateOf(selected),key=month(d),year=d.getFullYear(),mon=d.getMonth(),days=new Date(year,mon+1,0).getDate(),first=(new Date(year,mon,1).getDay()+6)%7
  let period=viewYear?String(year):key,from=viewYear?year+'-01-01':key+'-01'
@@ -121,7 +151,14 @@ function calendar(){
  return '<button class="day '+(k===selected?'picked ':'')+(k===today()?'today ':'')+(rr.length?'has ':'')+(rr.length>1?'pile':'')+'" '+act('date',k)+' aria-label="'+n+'日 '+rr.length+'笔">'+(rr.length?logo(rr[0],35):n)+(rr.length?'<small>'+n+'</small>':'')+'</button>'
  }).join('')
  let grid=viewYear?'<div class="year-grid">'+Array.from({length:12},(_,i)=>'<button '+act('toCalendar',year+'-'+pad(i+1))+'><b>'+(i+1)+' 月</b><small>'+cash(sum(rs.filter(r=>new Date(r.t).getMonth()===i),spend))+'</small></button>').join('')+'</div>':'<div class="days">'+'一二三四五六日'.split('').map(x=>'<div class="dow">'+x+'</div>').join('')+cells+'</div>'
- return '<div class="cal">'+heading(viewYear?year+' 年':mon+1+'月',btn('prev','chevron-left','上一期','','round low')+btn('next','chevron-right','下一期','','round low')+cap('year',viewYear?'月':'年','','round year'),viewYear?'':String(year))+'<div class="cal-total"><div><small>'+rs.length+' 笔</small>'+amount(since,since<0?'−':'')+'</div><span>'+(future.length?'预计 '+planTotal(future):'')+'</span></div><div class="calendar-box">'+grid+'</div><div class="stream">'+(!viewYear?miniHead(short(d)+' '+week(d)+(selected===today()?' · 今天':''),cash(sum(dayRows.filter(r=>!r.future),spend)))+(dayRows.length?list(dayRows):cap('addDate','＋ 记一笔',selected,'soft wide')):'')+(future.length?miniHead('周期账单',future.length+' 笔','subs')+list(future.slice(0,5)):'')+miniHead(viewYear?'全年流水':mon+1+'月流水',rs.length+' 笔','searchMonth')+(rs.length?list(rs.slice(0,35)):empty('calendar-days','这段时间没有账单'))+'</div></div>'
+ const upcomingRows=viewYear?future:future.filter(row=>day(row.t)!==selected)
+ const plans=upcomingRows.length?miniHead('周期账单',upcomingRows.length+' 笔','subs')+list(upcomingRows.slice(0,5)):''
+ const monthLink=miniHead(selected===today()?'近 14 天':'截至 '+short(d)+' · 14 天',mon+1+'月流水','searchMonth')
+ const scheduled=dayRows.filter(row=>row.future)
+ const stream=viewYear?miniHead('全年流水',rs.length+' 笔','searchMonth')+(rs.length?list(rs.slice(0,35)):empty('calendar-days','这段时间没有账单')):
+  selected>today()?miniHead(short(d)+' '+week(d),mon+1+'月流水','searchMonth')+(dayRows.length?list(dayRows):cap('addDate','＋ 记一笔',selected,'soft wide')):
+  monthLink+list(scheduled)+historyList(14,selected,true)
+ return '<div class="cal">'+heading(viewYear?year+' 年':mon+1+'月',btn('prev','chevron-left','上一期','','round low')+btn('next','chevron-right','下一期','','round low')+cap('year',viewYear?'月':'年','','round year'),viewYear?'':String(year))+'<div class="cal-total"><div><small>'+rs.length+' 笔</small>'+amount(since,since<0?'−':'')+'</div><span>'+(future.length?'预计 '+planTotal(future):'')+'</span></div><div class="calendar-box">'+grid+'</div><div class="stream">'+stream+plans+'</div></div>'
 }
 function report(){
  const key=range==='year'?pivot.slice(0,4):pivot.slice(0,7),rs=rowsFor(key),out=sum(rs,spend),inc=sum(rs,earned),groups={}
@@ -130,11 +167,11 @@ function report(){
  const series=Array.from({length:n},(_,i)=>sum(rs.filter(r=>(range==='year'?new Date(r.t).getMonth():new Date(r.t).getDate()-1)===i),spend)),max=Math.max(...series,1)
  let stops=[],end=0,positive=sum(ordered,p=>Math.max(0,p[1]))
  for(let [cat,v] of ordered.filter(x=>x[1]>0)){let next=end+v*100/positive;stops.push(getCat(cat)[1]+' '+end+'% '+next+'%');end=next}
- return '<div class="plain reports">'+heading('报告',btn('period','chevron-left','上一期','-1','round')+cap('range',range==='year'?'年':'月','','round')+btn('period','chevron-right','下一期','1','round'),range==='year'?key+'年':key.slice(0,4)+'年 '+Number(key.slice(5))+'月')+'<article class="statement"><div class="kicker">净支出</div>'+amount(out,out<0?'−':'')+'<div class="twins"><div>收入 <b>'+cash(inc)+'</b></div><div>结余 <b>'+cash(inc-out)+'</b></div></div><div class="hist">'+series.map((v,i)=>'<button '+act('chartDay',i+1)+' style="--height:'+Math.max(3,100*v/max)+'%" aria-label="'+(i+1)+' '+cash(v)+'"><i></i></button>').join('')+'</div><div class="ticks"><span>1'+(n===12?'月':'日')+'</span><span>'+Math.floor(n/2)+'</span><span>'+n+(n===12?'月':'日')+'</span></div></article>'+miniHead('支出分布',rs.length+' 笔')+(ordered.length?'<div class="distribution"><div class="ring" style="background:conic-gradient('+(stops.join(',')||'var(--line),var(--line)')+')"><div>'+icon('chart-pie',24)+'<b>'+ordered.length+' 类</b></div></div><div class="legend">'+ordered.slice(0,4).map(([c,v])=>'<div><i style="background:'+getCat(c)[1]+'"></i>'+h(c)+'<b>'+Math.round(Math.max(v,0)*100/(positive||1))+'%</b></div>').join('')+'</div></div>'+ordered.map(([c,v])=>row('categoryReport',getCat(c)[0],c,cash(v),c,getCat(c)[1])).join(''):empty('chart-pie','还没有支出'))+miniHead('周期账单与预算')+row('subs','repeat-2','未来 30 天',planTotal(upcoming(29)))+row('budget','target','本月预算',cfg.budget?cash(cfg.budget):'设置')+row('aiReport','sparkles','AI 消费分析','按需生成')+'</div>'
+ return '<div class="plain reports">'+heading('报告',btn('period','chevron-left','上一期','-1','round')+cap('range',range==='year'?'年':'月','','round')+btn('period','chevron-right','下一期','1','round'),range==='year'?key+'年':key.slice(0,4)+'年 '+Number(key.slice(5))+'月')+'<article class="statement"><div class="kicker">净支出</div>'+amount(out,out<0?'−':'')+'<div class="twins"><div>收入 <b>'+cash(inc)+'</b></div><div>结余 <b>'+cash(inc-out)+'</b></div></div><div class="hist">'+series.map((v,i)=>'<button '+act('chartDay',i+1)+' style="--height:'+Math.max(3,100*v/max)+'%" aria-label="'+(i+1)+' '+cash(v)+'"><i></i></button>').join('')+'</div><div class="ticks"><span>1'+(n===12?'月':'日')+'</span><span>'+Math.floor(n/2)+'</span><span>'+n+(n===12?'月':'日')+'</span></div></article>'+miniHead('支出分布',rs.length+' 笔')+(ordered.length?'<div class="distribution"><div class="ring" style="background:conic-gradient('+(stops.join(',')||'var(--line),var(--line)')+')"><div>'+icon('chart-pie',24)+'<b>'+ordered.length+' 类</b></div></div><div class="legend">'+ordered.slice(0,4).map(([c,v])=>'<div><i style="background:'+getCat(c)[1]+'"></i>'+h(c)+'<b>'+Math.round(Math.max(v,0)*100/(positive||1))+'%</b></div>').join('')+'</div></div>'+ordered.map(([c,v])=>row('categoryReport',getCat(c)[0],c,cash(v),c,getCat(c)[1])).join(''):empty('chart-pie','还没有支出'))+shopSummary(rs)+miniHead('周期账单与预算')+row('subs','repeat-2','未来 30 天',planTotal(upcoming(29)))+row('budget','target','本月预算',cfg.budget?cash(cfg.budget):'设置')+row('aiReport','sparkles','AI 消费分析','按需生成')+'</div>'
 }
 function wallet(){
  let total=sum(cfg.accounts,balance)
- return '<div class="plain wallet">'+heading('钱包',btn('settings','settings','设置','','round'))+'<button class="identity" '+act('appearance')+'>'+(cfg.avatar?'<img src="media/avatar?v='+Number(cfg.avatar)+'">':'<span>'+icon('user-round',24)+'</span>')+'<div><b>'+h(cfg.user||'我的票夹')+'</b><small>'+cfg.accounts.length+' 个账户</small></div>'+icon('chevron-right',18)+'</button><div class="wealth"><div class="eyebrow">账户余额 '+btn('hide',cfg.hide?'eye-off':'eye','金额显隐')+'</div>'+amount(total,total<0?'−':'')+'</div>'+accounts(true)+'<div class="first-tools">'+cap('account','＋ 添加账户','','soft')+cap('move','账户互转','','soft')+'</div>'+miniHead('管理')+'<section class="rows">'+row('capture','bot','自动记账',data.filter(r=>r.state==='review').length+' 笔待确认')+row('import','scan-line','导入与识别','图片 · 账单')+row('subs','calendar-clock','周期账单',cfg.subs.filter(s=>!s.paused).length+' 项')+row('budget','piggy-bank','预算',cfg.budget?cash(cfg.budget):'未设置')+row('fortune','scroll-text','每日一签',hasDraw()?'查看今日签':'抽一签')+row('categories','shapes','分类与规则','')+row('backup','archive','数据与备份','')+'</section></div>'
+ return '<div class="plain wallet">'+heading('钱包',btn('settings','settings','设置','','round'))+'<button class="identity" '+act('appearance')+'>'+(cfg.avatar?'<img src="media/avatar?v='+Number(cfg.avatar)+'">':'<span>'+icon('user-round',24)+'</span>')+'<div><b>'+h(cfg.user||'我的票夹')+'</b><small>'+cfg.accounts.length+' 个账户</small></div>'+icon('chevron-right',18)+'</button><div class="wealth"><div class="eyebrow">账户余额 '+btn('hide',cfg.hide?'eye-off':'eye','金额显隐')+'</div>'+amount(total,total<0?'−':'')+'</div>'+accounts(true)+'<div class="first-tools">'+cap('account','＋ 添加账户','','soft')+cap('move','账户互转','','soft')+'</div>'+miniHead('管理')+'<section class="rows">'+row('capture','bot','自动记账',data.filter(r=>r.state==='review').length+' 笔待确认')+row('import','scan-line','导入与识别','图片 · 账单')+row('subs','calendar-clock','周期账单',cfg.subs.filter(s=>!s.paused).length+' 项')+row('budget','piggy-bank','预算',cfg.budget?cash(cfg.budget):'未设置')+row('fortune','scroll-text','每日一签',hasDraw()?'查看今日签':'抽一签')+pigWallet()+row('categories','shapes','分类与规则','')+row('backup','archive','数据与备份','')+'</section></div>'
 }
 function row(action,ic,title,value='',v='',color=''){
  return '<button class="row" '+act(action,v)+'><span class="ric" '+(color?'style="color:'+h(color)+'"':'')+'>'+icon(ic,20)+'</span><span class="row-title">'+h(title)+'</span><span class="value">'+h(value)+'</span>'+icon('chevron-right',16,'arrow')+'</button>'

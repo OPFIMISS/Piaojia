@@ -29,6 +29,50 @@ const catDefs={
 const builtOut=Object.keys(catDefs).slice(0,22),builtIn=Object.keys(catDefs).slice(22,30)
 const def={theme:'auto',defaultCurrency:'CNY',doubleOcr:true,showFortune:true,draws:{},accent:'#256BD3',bg:'clay',user:'',budget:0,limits:{},carry:false,alerts:true,accounts:[{n:'微信',initial:0},{n:'支付宝',initial:0},{n:'银行卡',initial:0},{n:'现金',initial:0}],custom:{},hidden:[],rules:{},subs:[],feedback:'mini',seconds:4,listen:true,access:true,mascot:'mint',motion:1,haptic:1,sound:false,wall:0,blur:12,shade:56,order:['accounts','recent','subs'],widget:'today',wxAccount:'未知账户',aliAccount:'未知账户'}
 const logos=[
+['qqmusic',/qq\s*(?:音乐|music)|豪华绿钻|绿钻(?:贵族|会员)|腾讯音乐/i,'QQ音乐','', '.png'],
+['pinduoduo',/拼多多|多多买菜|上海寻梦信息技术|pinduoduo|\bpdd\b/i,'拼多多','', '.png'],
+['taobao',/淘宝|taobao/i,'淘宝','#ff5000'],
+['jingdong',/京东|北京京东世纪贸易|\bjd(?:\.com)?\b|jingdong/i,'京东','', '.png'],
+['railway12306',/中国铁路|铁路客票|(?:^|铁路|[\s·-])12306(?![a-z\d])/i,'铁路12306','', '.png'],
+['didi',/滴滴出行|滴滴打车|滴滴|didi/i,'滴滴','', '.png'],
+['meituan',/美团|meituan/i,'美团','', '.png'],
+['eleme',/饿了么|eleme/i,'饿了么','', '.png'],
+['neteasemusic',/网易云音乐|网易云黑胶|网易云$|netease\s*(?:cloud\s*)?music/i,'网易云音乐','', '.png'],
+['tencentvideo',/腾讯视频|tencent\s*video/i,'腾讯视频','', '.png'],
+['iqiyi',/爱奇艺|iqiyi/i,'爱奇艺','', '.png'],
+['youku',/优酷|youku/i,'优酷','', '.png'],
+['rednote',/小红书|xhs|rednote/i,'小红书','', '.png'],
+['amap',/高德地图|高德打车|高德|amap/i,'高德地图','', '.png'],
+['ctrip',/携程|ctrip/i,'携程','', '.png'],
+['goofish',/闲鱼|goofish|xianyu/i,'闲鱼','', '.png'],
+['qunar',/去哪儿|qunar/i,'去哪儿','', '.png'],
+['tongcheng',/同程(?:旅行|旅游|艺龙)|tongcheng/i,'同程旅行','', '.png'],
+['baidumap',/百度地图|baidu\s*map/i,'百度地图','', '.png'],
+['baidunetdisk',/百度网盘|baidu\s*netdisk/i,'百度网盘','', '.png'],
+['dingdong',/叮咚买菜/i,'叮咚买菜','', '.png'],
+['xiaoxiang',/小象超市/i,'小象超市','', '.png'],
+['sams',/山姆会员|山姆超市|sam['’]?s\s*club/i,'山姆会员店','', '.png'],
+['sfexpress',/顺丰|sf\s*express/i,'顺丰','', '.png'],
+['luckin',/瑞幸|luckin/i,'瑞幸','', '.png'],
+['mcdonalds',/麦当劳|mcdonald/i,'麦当劳','', '.png'],
+['freshippo',/盒马|freshippo/i,'盒马','', '.png'],
+['dewu',/得物|毒鞋|dewu/i,'得物','', '.png'],
+['cainiao',/菜鸟驿站|菜鸟|cainiao/i,'菜鸟','', '.png'],
+['fliggy',/飞猪|fliggy/i,'飞猪','', '.png'],
+['qq',/qq(?:钱包|浏览器)?\b/i,'QQ','', '.png'],
+['sodamusic',/汽水音乐|soda\s*music/i,'汽水音乐','', '.png'],
+['starbucks',/星巴克|starbucks/i,'星巴克','', '.png'],
+['douban',/豆瓣|douban/i,'豆瓣','', '.png'],
+['dianping',/大众点评|dianping/i,'大众点评','', '.png'],
+['damai',/大麦(?:网|票务|演出|$)|damai/i,'大麦','', '.png'],
+['maoyan',/猫眼|maoyan/i,'猫眼','', '.png'],
+['mango',/芒果tv|芒果视频|mango\s*tv/i,'芒果TV','', '.png'],
+['wps',/wps/i,'WPS','', '.png'],
+['himalaya',/喜马拉雅|himalaya/i,'喜马拉雅','', '.png'],
+['kuaishou',/快手|kuaishou/i,'快手','', '.png'],
+['tiktok',/抖音|tiktok/i,'抖音','', '.png'],
+['google-app',/google\s*(play|one|商店)|谷歌商店|^google$/i,'Google','', '.png'],
+['paypal',/pay\s*pal|贝宝支付/i,'PayPal','#003087'],
 ['chinatelecom',/中国电信|电信(?:营业厅|宽带|话费|充值)|china ?telecom/i,'中国电信'],
 ['chinamobile',/中国移动|移动(?:营业厅|宽带|话费|充值)|china ?mobile/i,'中国移动'],
 ['chinaunicom',/中国联通|联通(?:营业厅|宽带|话费|充值)|china ?unicom/i,'中国联通'],
@@ -67,17 +111,31 @@ function autoCat(name,kind='out'){
  for(let [k,r] of [['API',/api|openrouter|硅基流动/i],['AI',/claude|chatgpt|openai|gemini|kimi|deepseek|深度求索|智谱|\bglm\b|grok|豆包|通义|千问|midjourney/i],['Steam',/steam|valve/i],['饮品',/蜜雪|奶茶|星巴克|咖啡|瑞幸|喜茶|茶姬|古茗|茶百道/],['餐饮',/肯德基|麦当劳|餐|饭店|火锅|烧烤|烤腿|汉堡|外卖|小吃|粥|面馆|包子|馄饨|粉店|食堂/],['出行',/滴滴|公交|地铁|打车|铁路|12306/],['快递',/顺丰|快递|圆通|中通/],['购物',/京东|淘宝|拼多多|售货机|便利店|百货|超市/],['医疗',/药店|药房|医院/],['娱乐',/游戏|哔哩|音乐|影院/],['软件',/github|cloudflare|icloud|域名/i],['通讯',/电信|话费|联通|中国移动|宽带|流量包/],['居家',/房租|电费|水费|燃气|物业费|自来水|国家电网|南方电网/]])if(r.test(name))return k
  return '未分类'
 }
+const logoById=new Map(logos.map(entry=>[entry[0],entry]))
+function logoId(id){return id==='meituan-takeaway'?'meituan':id==='jd-takeaway'?'jingdong':id}
+function merchantLogo(name,manual){
+ if(manual)return logoById.get(logoId(manual))
+ if(!name)return
+ const merchant=String(name).normalize('NFKC').trim().replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1')
+ return logos.find(([,pattern])=>pattern.test(merchant))
+}
+function brandAsset(file){return 'brands/'+file}
 function logo(r,size=42){
- let [i,c]=getCat(r.cat);if(r.preset)i=planIcon(r)||i;let meta=logos.find(l=>r.logo?l[0]===r.logo:l[1].test(r.n||''))
+ let [i,c]=getCat(r.cat);if(r.preset)i=planIcon(r)||i;const meta=merchantLogo(r.n,r.logo)
  let body=''
- if(meta){let u='brands/'+meta[0]+(meta[0].startsWith('china')?'.png':'.svg');body=meta[3]?'<i style="background:'+meta[3]+';-webkit-mask:url('+u+') center/contain no-repeat"></i>':'<img alt="" src="'+u+'">'}
+ if(meta){
+  const url=brandAsset(meta[0]+(meta[4]||(meta[0].startsWith('china')?'.png':'.svg')))
+  body=meta[3]?'<i style="background:'+meta[3]+';-webkit-mask:url('+url+') center/contain no-repeat"></i>':'<img alt="" src="'+url+'">'
+ }
  else if(r.cat==='饮品'||/蜜雪冰城/.test(r.n))body=milk()
  else body='<b>'+icon(i,Math.round(size*.49))+'</b>'
- return '<span class="logo '+(meta?meta[0].startsWith('china')?'brand carrier':'brand':'')+'" style="--sz:'+size+'px;--cc:'+c+'">'+body+'</span>'
+ const mark='<span class="logo '+(meta?meta[4]||meta[0].startsWith('china')?'brand carrier':'brand':'')+'" style="--sz:'+size+'px;--cc:'+c+'">'+body+'</span>'
+ return pigMark(r,mark)
 }
 function milk(){return '<span class="milk"><i></i><b></b><em></em></span>'}
 function pet(which=cfg.mascot){
  if(which==='off')return ''
+ if(which==='pig')return pigPet()
  if(which==='auto')which=dark()?'ash':Object.keys(mascots)[new Date().getDay()%5]
  let m=mascots[which]||mascots.mint
  return '<button class="pet '+which+'" '+act('pet')+' style="--p:'+m[1]+';--q:'+m[2]+'" aria-label="'+m[0]+'"><i><b></b><em></em><s></s></i></button>'
@@ -87,7 +145,7 @@ function theme(){
  document.body.classList.toggle('night',dark());document.body.classList.toggle('still',!+cfg.motion);document.body.dataset.bg=cfg.bg;document.body.dataset.skin=cfg.skin||'ticket'
  const st=document.documentElement.style;st.setProperty('--accent',dark()&&cfg.accent===def.accent?'#8CB9FF':cfg.accent);st.setProperty('--motion',String(cfg.motion||.01))
  document.body.classList.toggle('has-wall',!!cfg.wall);let w=$('#wall');w.style.backgroundImage=cfg.wall?'url("media/wall?v='+Number(cfg.wall)+'")':'none';w.style.filter='blur('+cfg.blur+'px)';w.style.opacity=cfg.wall?(100-cfg.shade)/100:0
- if(native)bridge('bars',{dark:dark()||cfg.skin==='jade'||tab===0&&cfg.skin==='express'||tab<2&&!['silk','letter','express'].includes(cfg.skin),private:!!cfg.private,secret:activeSheet==='ai'})
+ if(native)bridge('bars',{dark:dark()||cfg.skin==='jade'||tab===0&&cfg.skin==='express'||tab<2&&!['silk','letter','express','sketch'].includes(cfg.skin),private:!!cfg.private,secret:activeSheet==='ai'})
 }
 function posted(){return data.filter(r=>r.state!=='review')}
 function rowsFor(key){return posted().filter(r=>day(r.t).startsWith(key))}

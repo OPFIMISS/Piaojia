@@ -21,7 +21,10 @@ try{
  New-Item -ItemType Directory -Force '交付' | Out-Null
  $apk=(Get-ChildItem 'app\build\outputs\apk\release\*unsigned.apk' | Select-Object -First 1).FullName
  if(!$apk){throw 'Build the release variant first'}
- $out=Join-Path $PWD '交付\票夹-3.0.0.apk'
+ $metadata=Get-Content -LiteralPath (Join-Path (Split-Path $apk -Parent) 'output-metadata.json') -Raw | ConvertFrom-Json
+ $version=$metadata.elements[0].versionName
+ if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid release version'}
+ $out=Join-Path $PWD "交付\票夹-$version.apk"
  & "$buildTools\apksigner.bat" sign --v4-signing-enabled false --ks $keyfile --ks-key-alias piaojia --ks-pass env:PJ_PASS --out $out $apk
  if($LASTEXITCODE -ne 0){throw 'Signing failed'}
  & "$buildTools\apksigner.bat" verify --verbose $out

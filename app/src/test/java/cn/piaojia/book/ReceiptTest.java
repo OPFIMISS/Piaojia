@@ -8,6 +8,199 @@ import java.time.*;
 import org.json.JSONArray;
 
 public class ReceiptTest {
+    @Test public void onlyOfferAnUnpricedMerchantForConfirmation(){
+        String name=PaymentPage.suggestion("支付成功\n海风书社(**林)\n完成").name;
+        assertEquals("海风书社",name);
+        assertEquals("青禾",PaymentPage.suggestion("支付成功\n收款方:青禾\n完成").name);
+        for(String value:new String[]{"支付成功\n普通文案\n完成","账单详情\n支付成功\n收款方:青禾\n完成",
+                "支付成功\n收款方:青禾\n¥5.00\n完成","支付成功\n收款方:青禾\n商家名称:青山\n完成"})
+            assertEquals("",PaymentPage.suggestion(value).name);
+        JSONObject row=Book.json("id","A","channel","微信","amt",400,"t",1000,"n","微信支付","state","posted","src","通知","kind","out");
+        MerchantDraft.offer("A","微信",400,1000,name,2500);
+        assertEquals("海风书社",MerchantDraft.forRow(row,3000));
+        assertEquals("",MerchantDraft.forRow(Book.put(row,"amt",500),3100));
+        assertEquals("",MerchantDraft.forRow(Book.put(row,"amt",400,"manual",true),3200));
+        assertEquals("",MerchantDraft.forRow(Book.put(row,"manual",false),2500+MerchantDraft.LIFETIME));
+    }
+    @Test public void groupedTitleCannotTurnAnOrdinarySenderIntoAPayment(){
+        assertEquals("微信支付",Trade.noticeTitle("微信","[2条]微信支付","","",""));
+        assertEquals("微信支付",Trade.noticeTitle("微信","微信","微信支付","",""));
+        assertEquals("微信支付",Trade.noticeTitle("微信","微信","","微信支付（2条消息）",""));
+        assertEquals("班级群",Trade.noticeTitle("微信","班级群","微信支付","",""));
+        assertEquals("微信",Trade.noticeTitle("微信","微信","普通用户","班级群",""));
+        assertEquals("",Trade.unreadable("微信","班级群","已支付"));
+        assertEquals("支付通知未提供可读正文",Trade.unreadable("微信","微信支付","通知内容已隐藏"));
+        Trade debit=Trade.parse("微信","微信支付凭证","你已使用零钱向风铃书店付款4.00元","通知",2220);
+        assertNotNull(debit);assertEquals("风铃书店",debit.name);assertEquals(400,debit.amount);
+        assertFalse(debit.pending);
+        assertFalse(Collections.disjoint(Arrays.asList(Match.noticeKeys("A",1100,1200,1050)),
+                Arrays.asList(Match.noticeKeys("A",1300,1400,1050))));
+        assertTrue(Collections.disjoint(Arrays.asList(Match.noticeKeys("A",1100,1200,1050)),
+                Arrays.asList(Match.noticeKeys("A",1300,1400,1200))));
+        assertNotNull(PaymentPage.beforeNotice("wx","支付成功\n风铃书店\n¥4.00",true,1000));
+        assertNull(PaymentPage.beforeNotice("wx","支付成功\n风铃书店\n¥4.00",false,1000));
+    }
+    @Test public void paymentArrivesOneNodeAtATime(){
+        PaymentPage.Fragments digits=new PaymentPage.Fragments();
+        long tick=1000;
+        for(String value:new String[]{"支付成功","商家头像","知夏商行","¥","4",".","0","6"})
+            assertNull(value,digits.read("wx",12,value,true,tick+=100));
+        PaymentPage.Hint resultWithCents=digits.read("wx",12,"完成",true,2000);
+        assertNotNull(resultWithCents);assertEquals(406,resultWithCents.amount);assertEquals("知夏商行",resultWithCents.name);
+        assertEquals("4元5分钟",PaymentPage.normalizeMoney("4元5分钟"));
+        for(boolean known:new boolean[]{false,true}){
+            PaymentPage.Fragments f=new PaymentPage.Fragments();
+            assertNull(f.read("wx",17,"支付成功",known,1000));
+            assertNull(f.read("wx",17,PaymentPage.canonical("海风书社（**林）"),known,1140));
+            assertNull(f.read("wx",17,"¥4.00",known,1350));
+            PaymentPage.Hint result=f.read("wx",17,"完成",known,1500);
+            assertNotNull(result);
+            assertEquals("海风书社",result.name);assertEquals(400,result.amount);
+            assertTrue(result.matches("wx",400,1600,2000));
+            assertFalse(result.matches("wx",401,1600,2000));
+        }
+        for(String[] parts:new String[][]{
+                {"支付成功","商品说明","任意书名","¥4.00","完成"},
+                {"支付成功","海风书社","云帆电台","¥4.00","完成"},
+                {"支付成功","海风书社","已取消","¥4.00","完成"},
+                {"支付成功","海风书社","聊天信息","¥4.00","完成"}}){
+            PaymentPage.Fragments f=new PaymentPage.Fragments();
+            long at=2000;
+            for(String text:parts)assertNull(text,f.read("wx",17,text,true,at+=100));
+        }
+        assertEquals("海风书社",PaymentPage.counterparty("支付成功\n海风书社（**林）\n¥4.00",400,false));
+        assertEquals("",PaymentPage.counterparty("账单详情\n支付成功\n海风书社（**林）\n¥4.00",400,false));
+    }
+    @Test public void aSeparateMaskNeverBecomesTheShop(){
+        assertEquals("",Trade.cleanName("（**林）"));
+        assertEquals("风铃书店2",Trade.cleanName("风铃书店2（**林）"));
+        for(boolean known:new boolean[]{false,true}){
+            for(String[] nodes:new String[][]{{"云帆书店","（**林）"},{"收款方","云帆书店"},
+                    {"（**林）"},{"商品说明","云帆书店","（**林）"},{"付款方","云帆书店","（**林）"}}){
+                PaymentPage.Fragments flow=new PaymentPage.Fragments();
+                long now=1000;
+                flow.read("wx",5,"支付成功",known,now);
+                for(String value:nodes)flow.read("wx",5,value,known,now+=130);
+                flow.read("wx",5,"¥4.00",known,now+=130);
+                PaymentPage.Hint result=flow.read("wx",5,"完成",known,now+130);
+                if(nodes.length==2){assertNotNull(result);assertEquals("云帆书店",result.name);}
+                else assertNull(result);
+            }
+        }
+    }
+    @Test public void coldOcrCanOnlyFinishForAnAlreadyMatchingPayment(){
+        PaymentPage.Hint picture=new PaymentPage.Hint("wx","海风书社",400,1000,true);
+        assertFalse(picture.matches("wx",400,2000,6400));
+        assertTrue(picture.finishesFor("wx",400,2000,6400));
+        assertFalse(picture.finishesFor("ali",400,2000,6400));
+        assertFalse(picture.finishesFor("wx",401,2000,6400));
+        assertFalse(picture.finishesFor("wx",400,6000,6400));
+        assertFalse(picture.finishesFor("wx",400,2000,17500));
+        assertEquals(VisualReceipt.BLANK,VisualReceipt.analyze(Collections.emptyList(),1080,400,false).issue);
+        assertEquals("图中金额与原账不符",VisualReceipt.analyze(List.of(line(380,740,320,90,"¥4.50")),1080,400,false).issue);
+    }
+    @Test public void spokenFractionIsNeverRoundedToWholeYuan(){
+        for(String[] pair:new String[][]{{"4元00分","400"},{"4元5分","405"},{"4元5角","450"},{"4元6角9分","469"},{"4元35分","435"}}){
+            String page="支付成功\n海风书社（**林）\n"+pair[0]+"\n完成";
+            long amount=Long.parseLong(pair[1]);
+            assertEquals(amount,Trade.parse("微信","",page,"页面",123).amount);
+            assertEquals("海风书社",PaymentPage.counterparty(page,amount,false));
+            assertEquals(amount,Trade.parse("微信","微信支付","已支付"+pair[0]+"给海风书社","通知",123).amount);
+        }
+    }
+    @Test public void sameDebitInDifferentNotificationLayouts(){
+        for(String[] notice:new String[][]{
+                {"微信支付 · 晨风电台","已支付12.00元"},
+                {"微信支付","晨风电台\n支付成功\n¥12.00"},
+                {"微信支付","晨风电台，使用零钱支付12.00元"},
+                {"微信支付","已支付12.00元\n收款方：晨风电台"},
+                {"微信支付","晨风电台\n使用零钱支付¥12.00\n查看账单"}}){
+            Trade trade=Trade.parse("微信",notice[0],notice[1],"通知",1000);
+            assertNotNull(trade);assertEquals(1200,trade.amount);assertEquals("晨风电台",trade.name);assertFalse(trade.pending);
+        }
+        assertEquals("云帆书社",Trade.parse("支付宝","云帆书社","付款成功 ¥12.00","通知",1000).name);
+        assertEquals("云帆书社",Payee.supplemental("微信支付","云帆书社",1200,true).name);
+        assertEquals("",Payee.supplemental("微信支付","已支付25.00元给云帆书社",1200,false).name);
+        for(String text:new String[]{"商品说明：演出会员","商户单号：A90001234","领取积分","收款方：青禾\n商户名称：云帆书社","商户名称：青禾…"}){
+            assertEquals(text,"微信支付",Trade.parse("微信","微信支付","已支付12.00元\n"+text,"通知",1000).name);
+        }
+        assertNull(Trade.parse("微信","聊天联系人","已支付12.00元给云帆书社","通知",1000));
+    }
+    @Test public void methodAndProductDoNotSupplyPayee(){
+        for(String caption:new String[]{"付款方式：零钱","付款方式：储蓄卡","收款方式：余额","付款方：示例用户","商品说明\n听歌会员","备注：向青禾支付"}){
+            Trade missing=Trade.parse("微信","微信支付",caption+"\n已支付12.00元","通知",123);
+            assertEquals(caption,"微信支付",missing.name);
+            Trade named=Trade.parse("微信","微信支付",caption+"\n已支付12.00元\n收款方名称：晨风电台","通知",123);
+            assertEquals(caption,"晨风电台",named.name);
+        }
+        assertEquals("晨风电台",PaymentPage.counterparty("支付成功\n商品说明\n月卡\n¥12.00\n收款方:晨风电台\n付款方式:零钱\n支付时间:13:30\n完成",1200,true));
+        assertEquals("",PaymentPage.counterparty("账单详情\n支付成功\n商家:青禾\n¥12.00\n支付时间:13:30\n完成",1200,true));
+        assertTrue(PaymentPage.merchantResource("test.app:id/pay_result_merchant_name"));
+        assertFalse(PaymentPage.merchantResource("test.app:id/pay_result_product_name"));
+        assertFalse(PaymentPage.merchantResource("test.app:id/merchant_order_no"));
+    }
+    @Test public void updatedNoticeNeedsAnExactOriginal(){
+        for(String message:new String[]{"你已向晨风电台支付12.00元","使用零钱支付12.00元给晨风电台"}){
+            Trade direct=Trade.parse("微信","微信支付",message,"通知",1000);
+            assertNotNull(direct);assertEquals("晨风电台",direct.name);
+            assertEquals(1200,direct.amount);assertFalse(direct.pending);
+        }
+        Trade trade=Trade.parse("微信","微信支付","已支付12.00元给晨风电台","通知",2500);
+        trade.noticeKeys=Match.noticeKeys("notice",1000,2500);
+        List<String> original=Arrays.asList(trade.noticeKeys);
+        assertFalse(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("notice",1000,1100))));
+        assertFalse(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("notice",2300,2500))));
+        assertFalse(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("notice",0,2500))));
+        assertTrue(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("notice",2500,2700))));
+        assertTrue(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("another",1000,2500))));
+        assertTrue(Collections.disjoint(original,Arrays.asList(Match.noticeKeys("notice",1000,18000))));
+        JSONObject row=Book.json("t",1100,"channel","微信","amt",1200,"kind","out","ref","A00123");
+        assertTrue(Match.noticeUpdate(row,trade));
+        trade.ref="B00123";assertFalse(Match.noticeUpdate(row,trade));
+        trade.ref="";trade.amount=1201;assertFalse(Match.noticeUpdate(row,trade));
+        trade.amount=1200;trade.time=25000;assertFalse(Match.noticeUpdate(row,trade));
+        Trade extra=Trade.supplement("微信","微信支付","收款方：青禾",3100);
+        assertTrue(extra.supplementOnly);assertEquals(0,extra.amount);
+        Book.put(row,"state","posted");
+        assertFalse(Match.noticeUpdate(row,extra));
+        extra.noticeKeys=trade.noticeKeys;
+        assertTrue(Match.noticeUpdate(row,extra));
+        assertFalse(Match.noticeUpdate(Book.put(row,"state","review"),extra));
+        assertNull(Trade.supplement("微信","朋友","收款方：青禾",3100));
+        assertNull(Trade.supplement("微信","微信支付","收款方：青禾\n退款成功",3100));
+        assertNull(Trade.supplement("微信","微信支付","商品说明：会员月卡",3100));
+    }
+    @Test public void fragmentsRequireOneLiveSuccessfulWindow(){
+        PaymentPage.Fragments parts=new PaymentPage.Fragments();
+        assertNull(parts.read("wx",5,"支付成功\n商户名称:海风书社",true,1000));
+        assertNull(parts.read("wx",5,"¥2.90",true,1200));
+        PaymentPage.Hint paired=parts.read("wx",5,"完成",true,1350);
+        assertNotNull(paired);assertEquals("海风书社",paired.name);assertEquals(290,paired.amount);
+        for(String boundary:new String[]{"支付密码","聊天信息","退款成功","确认支付","¥9.90","收款方:其他商户"}){
+            parts.reset();parts.read("wx",5,"支付成功\n收款方:海风书社\n¥2.90",true,1000);
+            assertNull(parts.read("wx",5,boundary,true,1150));
+            assertNull(parts.read("wx",5,"¥2.90\n完成",true,1300));
+        }
+        parts.read("wx",5,"支付成功\n收款方:海风书社",true,2000);
+        assertNull(parts.read("wx",6,"¥2.90\n完成",true,2200));
+        parts.read("wx",6,"支付成功\n收款方:海风书社",true,3000);
+        assertNull(parts.read("ali",6,"¥2.90\n完成",true,3100));
+        parts.read("wx",5,"支付成功\n收款方:海风书社",true,4000);
+        assertNull(parts.read("wx",5,"¥2.90\n完成",true,6000));
+    }
+    @Test public void localDiagnosticsBoundedAndCopyOmitsIdentifiers(){
+        JSONArray events=new JSONArray();
+        for(int index=0;index<104;index++)RecognitionLog.append(events,"private-id-"+index,"微信","页面","未补全",1000+index);
+        assertEquals(100,events.length());
+        assertEquals("#1 微信 · 页面 · 未补全",RecognitionLog.report(events,"private-id-103"));
+        assertEquals("",RecognitionLog.report(events,"private-id-0"));
+        assertFalse(RecognitionLog.report(events,"").contains("private-id"));
+    }
+    @Test public void noticeNeedsOneClearMerchant(){
+        assertEquals("青禾",Trade.parse("微信","微信支付","青禾\n使用零钱支付¥6.00\n查看账单","通知",123).name);
+        assertEquals("微信支付",Trade.parse("微信","微信支付","青禾\n使用零钱支付¥6.00\n海风","通知",123).name);
+        assertEquals("微信支付",Trade.parse("微信","微信支付","使用零钱支付¥6.00\n领取优惠","通知",123).name);
+    }
     @Test public void partialPageNeedsAnExistingNotification(){
         String page="微信支付\n示例深度求索\n￥\n1\n.\n00\n完成";
         assertNull(Trade.parse("微信","",page,"页面",123));
@@ -103,6 +296,23 @@ public class ReceiptTest {
     }
     private static LocalOcr.Line line(int x,int y,int w,int h,String s){
         LocalOcr.Line l=new LocalOcr.Line(x,y-h/2,x+w,y+h/2);l.score=.96f;l.min=.8f;l.text=s;return l;
+    }
+    @Test public void separatePayeeAndRewardFromPayment(){
+        String text="支付成功\n海风网络有限公司\n¥10.18\n花呗分期\n完成\n奖励金\n¥2.00";
+        Trade trade=Trade.parse("支付宝","",text,"页面",1000);
+        assertEquals(1018,trade.amount);assertFalse(trade.pending);
+        assertEquals("海风网络有限公司",trade.name);
+        String fields="\n收款方全称\n海风网络有限公司\n商户简称:海风书屋";
+        assertEquals(trade.name,PaymentPage.counterparty(text+fields,1018,true));
+        assertEquals("",PaymentPage.counterparty(text+fields+"\n收款方:另一家店",1018,true));
+        List<LocalOcr.Line> rows=new ArrayList<>(List.of(line(400,160,260,54,"支付成功"),
+                line(420,310,240,52,"海风书屋"),line(380,436,330,105,"¥10.18"),
+                line(400,551,280,45,"花呗分期"),line(90,665,190,44,"收款方全称"),
+                line(369,665,431,45,"海风网络有限公司"),line(98,825,145,46,"奖励金"),line(490,826,112,44,"¥2.00")));
+        assertEquals(trade.name,VisualReceipt.visualName(rows,1080,1018));
+        assertEquals("",VisualReceipt.visualName(rows,1080,200));
+        rows.add(line(409,985,280,82,"¥6.60"));
+        assertEquals("",VisualReceipt.visualName(rows,1080,1018));
     }
     @Test public void statusSpeedAndSplitGlyphsAreNotAnotherPayment(){
         List<LocalOcr.Line> visible=new ArrayList<>(Arrays.asList(

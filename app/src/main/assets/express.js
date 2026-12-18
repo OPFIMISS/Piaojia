@@ -22,10 +22,10 @@ function expressOverview(r,t,m,rs,out,inc,review,blocks,all){
 }
 function expressTurn(dir){
  if(!motionEnabled())return
- $('.pass-card',page)?.animate([{transform:'translateX('+dir*48+'px) rotate('+dir*2+'deg)',opacity:.3},{transform:'translateX('+(-dir*3)+'px)',opacity:1,offset:.78},{transform:'none'}],{duration:clamp(cfg.motion*310,170,430),easing:'cubic-bezier(.24,.76,.24,1)'})
+ $('.pass-card,.sketch-card',page)?.animate([{transform:'translateX('+dir*48+'px) rotate('+dir*2+'deg)',opacity:.3},{transform:'translateX('+(-dir*3)+'px)',opacity:1,offset:.78},{transform:'none'}],{duration:clamp(cfg.motion*310,170,430),easing:'cubic-bezier(.24,.76,.24,1)'})
 }
 function bindExpress(){
- const area=$('.pass-deck',page),pass=$('.pass-card',area)
+ const area=$('.pass-deck',page),pass=$('.pass-card,.sketch-card',area)
  let start=null,dx=0
  area.onpointerdown=e=>{
   if(e.isPrimary){start={x:e.clientX,y:e.clientY};dx=0}

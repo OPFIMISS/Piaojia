@@ -124,3 +124,17 @@
 .photo-avatar{border-radius:50%}.photo-wall{border-radius:6px}
 
 .plan-total>div{min-width:0}.plan-total b+small{display:block;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.history-head,.log-group header,.log-tools{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.history-head{padding:10px 1px 5px;color:var(--muted);font-size:12px}
+.history-head b{font-size:13px;font-weight:600;flex:none;color:var(--text)}
+.history-head span{min-width:0;text-align:right;overflow-wrap:anywhere}
+.history-day+.history-day{margin-top:9px;border-top:1px dashed var(--line)}
+.history-day .bill:last-child{border-bottom:0}
+.log-tools{flex-wrap:wrap;justify-content:flex-start;gap:4px;margin:0 0 6px}
+.log-tools button{min-height:44px;padding:0 10px;font-size:14px}
+.log-tools [data-a=clearLog]{color:var(--warn);margin-left:auto}
+.log-group{padding:14px 2px 16px;border-top:1px solid var(--line)}
+.log-group header{margin-bottom:8px}
+.log-group time,.log-group div span{font-size:12px;color:var(--muted)}
+.log-group div{display:grid;grid-template-columns:70px 1fr;align-items:baseline;gap:5px;padding:4px 0}
+.log-group strong{font-size:14px;font-weight:450;overflow-wrap:anywhere;line-height:1.5}

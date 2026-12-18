@@ -1,15 +1,15 @@
 let syncing=false,booted=false
 function route(s){
  if(!s||s==='home')return
- if(s.startsWith('edit:')){let r=findRow(s.slice(5));if(r)edit(r)}
- else action(s,'')
+ if(s.startsWith('edit:')){let r=findRow(s.slice(5));if(r)noMerchant(r)?detail(r.id):edit(r)}
+ else if(['capture','add','subs'].includes(s))action(s,'')
 }
 function refresh(){
  if(!booted)return
- try{load();if(drawer)return;if(!activeSheet)draw();else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune();else if(activeSheet==='capture')refreshCapture();else if(activeSheet==='detail'&&detailId&&findRow(detailId)&&!noMerchant(findRow(detailId))&&$('[data-a=fillPhoto]',layer))detail(detailId);else if(activeSheet==='feedback'){const f=val('feedback'),s=val('seconds');feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()}else if(activeSheet==='review')search('review');else if(activeSheet==='backup')backup()}catch{}
+ try{load();if(drawer)return;if(!activeSheet)draw();else if(activeSheet==='dailyPig'&&$('.pig-desk')?.dataset.date!==today())dailyPig();else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune();else if(activeSheet==='capture')refreshCapture();else if(activeSheet==='recognitionLog')refreshLog();else if(activeSheet==='detail'&&detailId&&findRow(detailId)&&!noMerchant(findRow(detailId))&&$('[data-a=fillPhoto]',layer))detail(detailId);else if(activeSheet==='feedback'){const f=val('feedback'),s=val('seconds');feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()}else if(activeSheet==='review')search('review');else if(activeSheet==='backup')backup()}catch{}
 }
 function jump(i){
- if(i!==tab){if(tab===0&&i===1)selected=day(fanData().r?.t||Date.now());tab=i;draw(true);let el=$('.rail .on svg');if(motionEnabled())el?.animate([{transform:'scale(.8)'},{transform:'scale(1.12)'},{transform:'none'}],{duration:350})}
+ if(i!==tab){if(i===1){selected=today();viewYear=false}tab=i;draw(true);let el=$('.rail .on svg');if(motionEnabled())el?.animate([{transform:'scale(.8)'},{transform:'scale(1.12)'},{transform:'none'}],{duration:350})}
  else page.scrollTo({top:0,behavior:cfg.motion?'smooth':'auto'})
 }
 function ask(title,text,cb,yes='确定'){
@@ -34,18 +34,19 @@ function action(a,v,b){
  case 'jadeDate':selected=v;viewYear=false;tab=1;draw(true);break
  case 'searchIncome':{search();form('from').value=v+'-01';form('until').value=day(new Date(+v.slice(0,4),+v.slice(5),0));form('fk').value='in';document.getElementById('filter-box').hidden=false;results();syncPickers();break}
  case 'expand':page.scrollTo({top:page.scrollTop>130?0:$('.summary').offsetTop-25,behavior:'smooth'});break
- case 'pet':b.classList.remove('bounce');void b.offsetWidth;b.classList.add('bounce');break
+ case 'pet':playPet(b);break
+ case 'marketCat':greetCat(b);break
  case 'scrub':{let arr=fanData().combined,r=arr.find(x=>day(x.t)===v);if(r)chooseTicket(r);else{selected=v;tab=1;draw(true)}break}
- case 'toCalendar':selected=v===month(Date.now())?today():v+'-01';viewYear=false;tab=1;draw(true);break
+ case 'toCalendar':selected=calendarAnchor(v);viewYear=false;tab=1;draw(true);break
  case 'date':selected=v;draw();break
  case 'year':viewYear=!viewYear;draw(true);break
- case 'prev':case 'next':{let d=dateOf(selected);d.setDate(1);d.setMonth(d.getMonth()+(a==='prev'?-1:1)*(viewYear?12:1));selected=day(d);draw(true);break}
+ case 'prev':case 'next':{let d=dateOf(selected);d.setDate(1);d.setMonth(d.getMonth()+(a==='prev'?-1:1)*(viewYear?12:1));selected=calendarAnchor(month(d));draw(true);break}
  case 'period':{let d=dateOf(pivot);d.setDate(1);d.setMonth(d.getMonth()+Number(v)*(range==='month'?1:12));pivot=day(d);draw(true);break}
  case 'range':range=range==='year'?'month':'year';draw();break
  case 'chartDay':selected=range==='year'?pivot.slice(0,4)+'-'+pad(v)+'-01':pivot.slice(0,7)+'-'+pad(v);tab=1;viewYear=false;draw(true);break
  case 'categoryReport':search('',v);form('from').value=range==='year'?pivot.slice(0,4)+'-01-01':pivot.slice(0,7)+'-01';form('until').value=range==='year'?pivot.slice(0,4)+'-12-31':day(new Date(dateOf(pivot).getFullYear(),dateOf(pivot).getMonth()+1,0));results();break
  case 'search':search();break
- case 'searchMonth':search('month');break
+ case 'searchMonth':search(viewYear?'year':'month');break
  case 'review':search('review');break
  case 'filter':$('#filter-box').hidden=!$('#filter-box').hidden;break
  case 'add':panel('add','收进票夹','<div class="rows">'+row('edit','notebook-pen','手动记账')+row('ocr','scan-text','截图识别','支持多选、长截图')+row('files','file-spreadsheet','导入官方账单','CSV · XLSX')+row('planTemplates','calendar-clock','添加周期账单','话费 · 房租 · 订阅')+row('aiEntry','sparkles','一句话记账')+'</div>');break
@@ -60,6 +61,10 @@ function action(a,v,b){
  case 'pickCat':formCat=v;formSub='';$('#categories').innerHTML=catGrid();break
  case 'pickSub':formSub=formSub===v?'':v;$('#categories').innerHTML=catGrid();break
  case 'clearAmount':form('amt').value='';form('amt').focus();break
+ case 'scanChoice':{
+  if(!formCat||formCat==='未分类'||formCat===autoCat(val('n'),formKind)){formCat=autoCat(v,formKind);formSub='';$('#categories').innerHTML=catGrid()}
+  form('n').value=v;break
+ }
  case 'saveBill':saveBill();break
  case 'chooseLogo':chosenLogo=v;b.closest('details').outerHTML=logoPicker();break
  case 'hide':setCfg({hide:!cfg.hide});break
@@ -78,7 +83,7 @@ function action(a,v,b){
  case 'subs':subs();break
  case 'saveSub':saveSub();break
  case 'removeSub':ask('删除周期账单','已入账的实际消费会保留。',()=>{setCfg({subs:cfg.subs.filter(x=>x.id!==v)});subs()},'删除');break
- default:if(!importAction(a,v,b))settingAction(a,v,b)
+ default:if(!pigAction(a,v,b)&&!merchantAction(a,v)&&!importAction(a,v,b))settingAction(a,v,b)
  }
 }
 function tap(e){
@@ -89,20 +94,21 @@ function tap(e){
 document.addEventListener('click',tap)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&activeSheet)window.back()})
 document.addEventListener('change',e=>{let el=e.target;if(el.dataset.save){setCfg({[el.name]:el.type==='checkbox'?el.checked:el.value});if(el.name==='private')theme()}})
-window.back=()=>{if(closeDrawer())return;if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='accountMap'||activeSheet==='power'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
+window.back=()=>{if(closeDrawer())return;if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='detail'&&$('.panel-top [data-a=showShop]',layer)){showShop();return}if(activeSheet==='shopDetail'){merchantAction('shopReturn');return}if(activeSheet==='pigBook'||activeSheet==='seePigGuest'){dailyPig();return}if(activeSheet==='readEnding'){action(document.querySelector('#layer .panel-top [data-a=returnEnding]')?'returnEnding':'dailyPig');return}if(activeSheet==='viewPig'){pigBook();return}if(activeSheet==='pigTickets'){backToPig();return}if(activeSheet==='missing'){capture();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='clearLog'){recognitionLog();return}if(activeSheet==='recognitionLog'){returnFromLog();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='accountMap'||activeSheet==='power'||activeSheet==='bankAlerts'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
 window.receive=(event,d)=>{
  try{
  if(event==='start')working(d.title)
  else if(event==='davFiles')panel('davFiles','远程备份',d.files.length?d.files.map(n=>row('remoteFile','archive',n,'',n)).join(''):empty('cloud','没有找到备份'))
  else if(event==='refresh')refresh()
  else if(event==='access')updateAccess(d)
+ else if(event==='pigGuest')guestArrived(d)
  else if(event==='route')route(d.route)
  else if(event==='error'){if(activeSheet==='working')closePanel();toast(d.message||'操作未完成')}
  else if(event==='done'){closePanel();toast(d.message||'已完成')}
  else if(event==='imported'){readImport(d)}
  else if(event==='sampleOcr'&&activeSheet==='working'){
   const result=d.lines?ocrRows(d):[],r=result[0],ok=result.length===1&&r.n==='青禾咖啡'&&r.amt===680
-  panel('sampleOcr','识别自检',hint(ok&&d.matched?'本机样张识别通过':'样张未完全识别',true)+'<dl>'+kv('样张','青禾咖啡 · ¥6.80')+kv('本次模式',d.proof?'双模型复核':d.lines?'轻量识别':'未启动')+kv('截图识别',r?r.n+' · '+cash(r.amt,false):'未识别')+kv('商户匹配',d.matched?'通过':'未匹配')+'</dl>'+hint('自检只使用本机生成的样张。真实支付页能否读取，取决于系统授权和支付应用。'),cap('capture','返回自动记账'),false,'','capture')
+  panel('sampleOcr','识别自检',hint(ok&&d.matched&&d.linked&&d.background?'本机识别自检通过':'部分识别环节未通过',true)+'<dl>'+kv('样张','青禾咖啡 · ¥6.80')+kv('本次模式',d.proof?'双模型复核':d.lines?'轻量识别':'未启动')+kv('截图识别',r?r.n+' · '+cash(r.amt,false):'未识别')+kv('窗口商户匹配',d.matched?'通过':'未匹配')+kv('分次读取与通知匹配',d.linked?'通过':'未匹配')+kv('后台扣费与银行短信',d.background?'通过':'未匹配')+kv('自检用时',d.elapsed?d.elapsed+' 毫秒':'')+'</dl>'+hint('本机模拟了后台扣费、银行短信、支付页分次加载和图片识别。实际可读内容由系统与支付应用决定。'),cap('capture','返回自动记账'),false,'','capture')
  }
  else if(event==='scanEvidence'){showEvidence(d)}
  else if(event==='media'){setCfg({[d.path]:d.value,...(d.path==='wall'?{wallColor:d.color}:{})});appearance()}

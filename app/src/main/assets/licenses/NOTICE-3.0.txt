@@ -20,3 +20,7 @@ https://github.com/google/fonts/tree/main/ofl/notoserifsc
 中国移动、中国电信、中国联通的应用图标取自 sooyaaabo/IconLibrary 中的 App/ChinaMobile.png、App/ChinaTelecom.png、App/ChinaUnicom.png。图标仅用于识别对应服务，商标与标志归各自权利人所有。
 https://github.com/sooyaaabo/IconLibrary/tree/main/App
 其余图标来源与许可见同目录文件。
+
+应用图标
+QQ 音乐、拼多多、京东、铁路 12306、美团、饿了么、滴滴、网易云音乐、腾讯视频、爱奇艺、优酷、小红书、高德地图、携程、闲鱼、顺丰等图标取自 [sooyaaabo/IconLibrary](https://github.com/sooyaaabo/IconLibrary)，遵循 MIT License。图标仅用于识别对应服务，商标与标志归各自权利人所有。
+https://github.com/sooyaaabo/IconLibrary

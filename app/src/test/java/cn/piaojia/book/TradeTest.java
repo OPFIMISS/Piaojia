@@ -4,6 +4,47 @@ import static org.junit.Assert.*;
 import org.json.*;
 import java.time.*;
 public class TradeTest {
+    @Test public void backgroundDebitsDoNotRequireAResultWindow(){
+        for(String[] r:new String[][]{
+                {"微信","微信支付","自来水公司自动扣费2.00元","自来水公司"},
+                {"微信","微信支付分","扣费凭证\n扣费服务：共享饮水机\n扣费金额：¥2.00","共享饮水机"},
+                {"微信","微信支付","你已通过免密支付扣款2.00元，商户：云帆出行","云帆出行"},
+                {"微信","微信支付","滴滴出行\n通过零钱扣款¥2.00","滴滴出行"},
+                {"支付宝","自动扣款成功","扣款金额：2.00元，扣款单位：青禾供电局","青禾供电局"},
+                {"支付宝","支付宝","已从银行卡扣款2.00元，用于缴纳水费","支付宝支付"},
+                {"支付宝","支付宝","自动扣款2.00元给云帆出行，余额128.67元","云帆出行"},
+                {"支付宝","支付宝","免密支付扣款2.00元，交易对象：城北供水","城北供水"},
+                {"微信","微信支付","已扣款2元，余额255.00元","微信支付"}}){
+            Trade t=Trade.parse(r[0],r[1],r[2],"通知",1000);
+            assertNotNull(r[2],t);assertEquals(r[2],200,t.amount);assertEquals(r[2],r[3],t.name);
+            assertEquals("out",t.kind);assertTrue(t.backgroundDebit);assertFalse(t.pending);
+        }
+        for(String body:new String[]{"即将自动扣款2元","明日将自动扣款2元","自动扣费提醒：明天扣款2元",
+                "扣费失败2元","自动扣款余额不足2元","自动扣款成功，账户余额200元","已开通免密支付2元",
+                "自动扣款2元，自动扣款6元","免密支付签约成功，单笔限额2元","自动扣款2元，验证码123456"})
+            assertNull(body,Trade.parse("微信","微信支付",body,"通知",1000));
+        assertNull(Trade.parse("微信","普通联系人","自动扣费2.00元","通知",1000));
+    }
+    @Test public void bankAlertHasToBeAnActualDebit(){
+        String msg="【示例银行】您尾号1234的卡12月18日17:00向支付宝-云帆出行支出2.00元，可用余额85.00元";
+        Trade t=DebitNotice.bank("95588",msg,10000);
+        assertNotNull(t);assertEquals("云帆出行",t.name);assertEquals(200,t.amount);assertEquals("支付宝",t.channel);
+        assertTrue(t.bankNotice);assertEquals("银行卡",t.account);
+        assertNull(DebitNotice.bank("朋友",msg,10000));
+        for(String raw:new String[]{"您尾号1234卡余额2元","您尾号1234卡消费2元失败","您尾号1234卡消费2元验证码555444",
+                "您尾号1234卡消费2元，消费3元","自动扣款2元","您尾号1234卡将于明日代扣2.00元"})
+            assertNull(raw,DebitNotice.bank("95588",raw,10000));
+        Trade card=DebitNotice.bank("示例银行","您尾号1234的借记卡消费人民币2.00元，余额90.00元。",10000);
+        assertNotNull(card);assertEquals(200,card.amount);assertEquals("银行卡支付",card.name);
+        JSONObject row=Book.json("src","通知","channel","支付宝","kind","out","n","支付宝支付","amt",200,"t",2000,"state","posted");
+        assertEquals(Match.Decision.MERGE,Match.bankPair(row,t));
+        assertEquals(Match.Decision.REVIEW,Match.bankPair(row,card));
+        assertEquals(Match.Decision.DISTINCT,Match.bankPair(Book.put(row,"channel","微信"),t));
+        assertEquals(Match.Decision.DISTINCT,Match.bankPair(Book.put(row,"channel","支付宝","amt",201),t));
+        Trade wallet=Trade.parse("支付宝","支付宝","云帆出行自动扣费2.00元","通知",13000);
+        assertEquals(Match.Decision.MERGE,Match.bankPair(Book.put(row,"bankNotice",true,"n","云帆出行","amt",200),wallet));
+        assertEquals(Match.Decision.DISTINCT,Match.bankPair(Book.put(row,"bankPaired",true),wallet));
+    }
     Trade parse(String s){return Trade.parse("微信","微信支付",s,"通知",1000);}
     @Test public void pay(){Trade t=parse("支付成功\n实付金额：￥6.00\n原价 10.00元\n优惠 4.00元\n商户名称：蜜雪冰城\n支付方式：零钱");assertEquals(600,t.amount);assertFalse(t.pending);assertEquals("蜜雪冰城",t.name);assertEquals("饮品",t.cat);}
     @Test public void ali(){Trade t=Trade.parse("支付宝","付款成功","你已支付1,268.00元，余额300.00元，商户：小店","通知",1);assertEquals(126800,t.amount);assertFalse(t.pending);}

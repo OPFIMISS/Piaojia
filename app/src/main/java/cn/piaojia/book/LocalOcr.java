@@ -149,6 +149,11 @@ final class LocalOcr implements AutoCloseable {
         if(alt.text.isEmpty()||alt.score<.68f)return base;
         String a=normalized(base.text),b=normalized(alt.text);
         if(a.equals(b))return base.score>=alt.score?base:alt;
+        // A different reading of the redacted personal suffix alone doesn't
+        // make the shop name uncertain. Leave branch names and digits intact.
+        String mask="(?<=\\p{L})\\([*•·]{1,6}\\p{L}{0,3}\\)$";
+        if((a.contains("*")||b.contains("*"))&&a.replaceFirst(mask,"").equals(b.replaceFirst(mask,"")))
+            return base.score>=alt.score?base:alt;
         String numA=a.replaceAll("[^0-9+\\-.]",""),numB=b.replaceAll("[^0-9+\\-.]","");
         if(!numA.isEmpty()||!numB.isEmpty()){
             if(numA.equals(numB)&&a.replace("¥","").equals(b.replace("¥","")))

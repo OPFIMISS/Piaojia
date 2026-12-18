@@ -34,6 +34,7 @@ public final class Main extends FragmentActivity {
     private Book book;
     private SharedPreferences local;
     private volatile boolean locked,ready,foreground,dead;
+    private final java.util.concurrent.atomic.AtomicBoolean gettingPig=new java.util.concurrent.atomic.AtomicBoolean();
     private final List<Runnable> deferred=new ArrayList<>();
     private long backgroundAt;
     private int top,bottom;
@@ -98,6 +99,7 @@ public final class Main extends FragmentActivity {
                     if(path.endsWith(".woff2"))return new WebResourceResponse("font/woff2",null,getAssets().open(path));
                     if(path.endsWith(".webp"))return new WebResourceResponse("image/webp",null,getAssets().open(path));
                     if(path.endsWith(".png"))return new WebResourceResponse("image/png",null,getAssets().open(path));
+                    if(path.startsWith("pighub/")&&path.endsWith(".jpg"))return new WebResourceResponse("image/jpeg",null,getAssets().open(path));
                     if(path.equals("media/wall")||path.equals("media/avatar"))return new WebResourceResponse("image/jpeg",null,openFileInput(path.substring(6)+".jpg"));
                     String mime=path.endsWith("html")?"text/html":path.endsWith("css")?"text/css":path.endsWith(".js")?"application/javascript":path.endsWith(".svg")?"image/svg+xml":"application/octet-stream";
                     return new WebResourceResponse(mime,"utf-8",getAssets().open(path));
@@ -199,7 +201,9 @@ public final class Main extends FragmentActivity {
         try{ai=Providers.active(Providers.read(this));}catch(Exception ignored){Book.put(state,"credentialsUnavailable",true);}
         try{dav=Book.obj(Vault.read(this,"dav"));}catch(Exception ignored){Book.put(state,"credentialsUnavailable",true);}
         boolean night=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
-        return Book.put(state,"windowOcr",local.getBoolean("windowOcr",false),"windowPage",local.getBoolean("windowPage",false),"windowEarly",local.getBoolean("windowEarly",false),
+        boolean bankAlerts=local.getBoolean("bankAlerts",false);
+        return Book.put(state,"bankAlerts",bankAlerts,"bankAvailable",bankAlerts&&Capture.smsPackage(this)!=null,"lastBank",local.getLong("lastBank",0),
+            "windowOcr",local.getBoolean("windowOcr",false),"windowPage",local.getBoolean("windowPage",false),"windowEarly",local.getBoolean("windowEarly",false),
             "dark",night,"lastNotice",local.getLong("lastNotice",0),"lastPage",local.getLong("lastPage",0),"pin",Vault.has(this,"pin"),"ai",ai.has("key"),"profileId",ai.optString("id"),"providerName",ai.optString("name"),"url",ai.optString("url"),"model",ai.optString("model"),"dir",Backup.dir(this)!=null,"auto",Vault.has(this,"auto"),"dav",dav.has("password"),"davUrl",dav.optString("url"),"davUser",dav.optString("user"),"lastBackup",local.getLong("lastBackup",0),"backupFailed",local.getBoolean("backupFailed",false),"manufacturer",Build.MANUFACTURER,"os",Build.VERSION.RELEASE);
     }
     private void permissions(String type){
@@ -288,7 +292,7 @@ public final class Main extends FragmentActivity {
                             docs.put(doc);
                         }catch(Exception e){failed++;}
                     }}finally{if(engine!=null)engine.close();}
-                    send("imported",Book.json("docs",docs,"failed",failed,"target",type.equals("ocr")?password:""));return;
+                    send("imported",Book.json("docs",docs,"failed",failed,"target",password));return;
                 }
                 if(type.equals("restore")){try(InputStream in=helper.open(first)){preview(password,Vault.readAll(in,40*1024*1024));}return;}
                 if(type.equals("backup")||type.equals("csv")){
@@ -332,11 +336,43 @@ public final class Main extends FragmentActivity {
                 break;
             case "ready":ready=true;ui.post(this::applyInsets);String next=route;route="";return Book.json("route",next);
             case "saveMerchant":return Book.json("saved",book.saveMerchant(a));
+            case "saveMerchants":return Book.json("saved",book.saveMerchants(a.getJSONArray("items")));
+            case "merchantDraft":
+                return Book.json("n",MerchantDraft.forRow(book.getRow(a.getString("id")),System.currentTimeMillis()));
+            case "pigGuest":
+                if(!foreground||!gettingPig.compareAndSet(false,true))return Book.json("started",false);
+                online.execute(()->{
+                    try{send("pigGuest",PigGuest.today());}
+                    catch(Exception|OutOfMemoryError unavailable){send("pigGuest",new JSONObject());}
+                    finally{gettingPig.set(false);}
+                });
+                return Book.json("started",true);
+            case "pigSite":
+                ui.post(()->{
+                    if(dead||locked||!foreground)return;
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://pighub.top/#/")));}
+                    catch(ActivityNotFoundException unavailable){fail("没有可用的浏览器");}
+                });break;
+            case "recognitionLog":return RecognitionLog.read(this,a);
+            case "copyLog":{
+                String report=RecognitionLog.report(RecognitionLog.read(this,new JSONObject()).getJSONArray("events"),a.optString("id"));
+                if(report.isEmpty())return Book.json("copied",false);
+                ClipData clip=ClipData.newPlainText("票夹识别诊断","票夹 "+getPackageManager().getPackageInfo(getPackageName(),0).versionName+
+                        " · Android "+Build.VERSION.SDK_INT+"\n"+report);
+                if(Build.VERSION.SDK_INT>=33){
+                    PersistableBundle extras=new PersistableBundle();
+                    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);
+                }
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+                return Book.json("copied",true);
+            }
             case "update":book.update(a,false);break;
             case "shield":ui.post(()->{if(a.optBoolean("visible"))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);else if(!book.cfg().optBoolean("private")||Build.VERSION.SDK_INT>=33)getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);});break;
             case "bars":ui.post(()->bars(a));break;
             case "exit":ui.post(()->moveTaskToBack(true));break;
             case "tap":ui.post(()->{if(web!=null){if(a.optInt("level")>0)web.performHapticFeedback(a.optInt("level")==2?HapticFeedbackConstants.LONG_PRESS:HapticFeedbackConstants.KEYBOARD_TAP);if(a.optBoolean("sound"))web.playSoundEffect(SoundEffectConstants.CLICK);}});break;
+            case "bankAlerts":
+                local.edit().putBoolean("bankAlerts",a.optBoolean("enabled")).apply();break;
             case "windowOcr":
                 if(Build.VERSION.SDK_INT<34)throw new IOException();
                 local.edit().putBoolean("windowOcr",a.optBoolean("enabled"))
@@ -356,12 +392,19 @@ public final class Main extends FragmentActivity {
                     if(!ocrInputs.containsKey(key))return;
                     try{
                         Reader helper=new Reader(this);
-                        JSONObject reply=Book.json("token",a.optString("token"),"name",helper.evidence(uri,a.optInt("merchantY")),"total",helper.evidence(uri,a.optInt("amountY")));
+                        int name=a.optInt("merchantY"),total=a.optInt("amountY");
+                        JSONObject reply=Book.json("token",a.optString("token"));
+                        if(name>0&&total>0&&a.optBoolean("bank")){
+                            Book.put(reply,"block",helper.evidence(uri,name,total));
+                        }else{
+                            if(name>0)Book.put(reply,"name",helper.evidence(uri,name,name));
+                            if(total>0)Book.put(reply,"total",helper.evidence(uri,total,total));
+                        }
                         if(ocrInputs.containsKey(key))send("scanEvidence",reply);
                     }catch(Exception ignored){send("scanEvidence",Book.json("token",a.optString("token")));}
                 });break;
             }
-            case "pick":ui.post(()->choose(a.optString("type"),a.optString("type").equals("ocr")?a.optString("target"):a.optString("pass"),a.optString("source","album")));break;
+            case "pick":ui.post(()->choose(a.optString("type"),a.optString("type").matches("ocr|files")?a.optString("target"):a.optString("pass"),a.optString("source","album")));break;
             case "restore":if(staged==null)throw new IOException();Backup.restore(this,staged);staged=null;done("已恢复账本");break;
             case "icon":changeIcon(a.optString("style"));break;
             case "pin":

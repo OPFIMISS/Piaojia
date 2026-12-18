@@ -82,6 +82,7 @@ final class Reader {
         },Book.get(ctx).cfg().optBoolean("doubleOcr",true));
     }
     JSONObject sample() throws Exception{
+        long started=android.os.SystemClock.elapsedRealtime();
         int w=720,h=900;
         Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         int[] pixels=new int[w*h];
@@ -99,7 +100,19 @@ final class Reader {
         try(LocalOcr engine=recognizer()){
             List<LocalOcr.Line> lines=engine.recognize(pixels,w,h);
             JSONObject doc=OcrDocument.create(lines,w,h);
-            return doc.put("matched", "青禾咖啡".equals(VisualReceipt.visualName(lines,w,680))).put("proof",engine.proofActive());
+            PaymentPage.Fragments flow=new PaymentPage.Fragments();
+            flow.read("demo",17,"支付成功",false,1000);
+            flow.read("demo",17,"青禾咖啡（**林）",false,1130);
+            flow.read("demo",17,"¥6.80",false,1310);
+            PaymentPage.Hint seen=flow.read("demo",17,"完成",false,1520);
+            Trade notice=Trade.parse("微信","微信支付","已支付6.80元","通知",1700);
+            boolean linked=seen!=null&&notice!=null&&"青禾咖啡".equals(seen.name)&&seen.matches("demo",notice.amount,notice.time,1800);
+            Trade debit=Trade.parse("微信","微信支付分","青禾出行自动扣费2.00元","通知",1700);
+            Trade bank=DebitNotice.bank("示例银行","您尾号0000的卡向微信支付-青禾出行支出2.00元，余额68.00元",2000);
+            boolean background=debit!=null&&bank!=null&&!debit.pending&&debit.amount==200&&bank.amount==200&&
+                    "青禾出行".equals(debit.name)&&debit.name.equals(bank.name);
+            return doc.put("background",background).put("matched","青禾咖啡".equals(VisualReceipt.visualName(lines,w,680))).put("proof",engine.proofActive())
+                    .put("linked",linked).put("elapsed",android.os.SystemClock.elapsedRealtime()-started);
         }
     }
     JSONObject image(Uri uri,LocalOcr engine)throws Exception{
@@ -129,16 +142,17 @@ final class Reader {
         return OcrDocument.create(lines,width,height).put("proof",engine.proofActive());
     }
     // Decode only the two requested strips, on demand, while the import editor is open.
-    String evidence(Uri uri,int center)throws IOException{
+    String evidence(Uri uri,int first,int last)throws IOException{
         try(InputStream input=open(uri)){
             BitmapRegionDecoder decoder=BitmapRegionDecoder.newInstance(input,false);
             if(decoder==null)throw new IOException();
             try{
                 int w=decoder.getWidth(),h=decoder.getHeight(),half=Math.max(42,w/11);
-                if(center<=0||center>=h||w>24000)return "";
+                if(first<=0||last<=0||first>=h||last>=h||w>24000)return "";
                 BitmapFactory.Options options=new BitmapFactory.Options();
                 options.inSampleSize=1;while(w/options.inSampleSize>1080)options.inSampleSize*=2;
-                Rect rect=new Rect(0,Math.max(0,center-half),w,Math.min(h,center+half));
+                int top=Math.max(0,Math.min(first,last)-half);
+                Rect rect=new Rect(0,top,w,Math.min(Math.min(h,Math.max(first,last)+half),top+half*5));
                 Bitmap strip=decoder.decodeRegion(rect,options);
                 if(strip==null)return "";
                 try(ByteArrayOutputStream out=new ByteArrayOutputStream()){
