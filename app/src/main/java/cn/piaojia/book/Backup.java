@@ -33,10 +33,10 @@ final class Backup {
         for(String key:new String[]{"wall","avatar"})if(archive.has(key))new File(c.getFilesDir(),key+".new").renameTo(new File(c.getFilesDir(),key+".jpg"));
     }
     static String q(String value){
-        String safe=value.replace("\"","\"");if(safe.matches("(?s)^\\s*[=+@\\-].*"))safe="'"+safe;return "\""+safe+"\"";
+        String safe=value.replace("\"","\"\"");if(safe.matches("(?s)^\\s*[=+@\\-].*"))safe="'"+safe;return "\""+safe+"\"";
     }
     static byte[] csv(Context c)throws Exception{
-        StringBuilder text=new StringBuilder("\ufeff交易时间,交易对方,金额,收/支,分类,子分类,支付方式,账户,转入账户,备注,标签,交易单号,原币,原币金额,交易状态\r\n");
+        StringBuilder text=new StringBuilder("\ufeff交易时间,交易对方,金额,收/支,分类,子分类,支付方式,账户,转入账户,备注,标签,交易单号,原币,原币金额,交易状态,实际付款方式\r\n");
         JSONArray a=Book.get(c).snapshot(false).getJSONArray("rows");
         for(int i=0;i<a.length();i++){
             JSONObject r=a.getJSONObject(i);
@@ -44,7 +44,8 @@ final class Backup {
             String kind=switch(r.optString("kind")){case "in"->"收入";case "refund"->"退款";case "move"->"互转";default->"支出";};
             text.append(q(time)).append(',').append(q(r.optString("n"))).append(',').append(String.format(Locale.US,"%.2f",r.optLong("amt")/100d)).append(',').append(kind);
             for(String key:new String[]{"cat","subcat","channel","account","to","note","tags","ref","currency","orig"})text.append(',').append(q(r.optString(key)));
-            text.append(',').append(r.optString("state").equals("review")?"待确认":"成功").append("\r\n");
+            text.append(',').append(r.optString("state").equals("review")?"待确认":"成功")
+                    .append(',').append(q(r.optString("payMethod"))).append("\r\n");
         }
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }

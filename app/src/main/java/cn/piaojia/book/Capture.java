@@ -9,9 +9,21 @@ import java.util.*;
 public class Capture extends NotificationListenerService {
     static final String WX="com.tencent.mm", ALI="com.eg.android.AlipayGphone";
     static volatile boolean bound;
-    public void onListenerConnected(){bound=true;}
-    public void onListenerDisconnected(){bound=false;try{requestRebind(new ComponentName(this,Capture.class));}catch(Exception ignored){}}
-    public void onDestroy(){bound=false;super.onDestroy();}
+    private static Capture active;
+    @Override public void onListenerConnected(){
+        super.onListenerConnected();
+        active=this;bound=true;
+        getSharedPreferences("local",MODE_PRIVATE).edit().putLong("noticeConnectedAt",System.currentTimeMillis()).apply();
+        AccessState.signal(this);
+    }
+    private void disconnect(){
+        if(active!=this)return;
+        active=null;bound=false;
+        AccessState.signal(this);
+        AccessState.disconnected(this);
+    }
+    @Override public void onListenerDisconnected(){disconnect();super.onListenerDisconnected();}
+    @Override public void onDestroy(){disconnect();super.onDestroy();}
     static String channel(String pkg){return WX.equals(pkg)?"微信":ALI.equals(pkg)?"支付宝":null;}
     static String smsPackage(Context context){
         try{return android.provider.Telephony.Sms.getDefaultSmsPackage(context);}

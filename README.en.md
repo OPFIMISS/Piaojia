@@ -4,7 +4,7 @@
 
 Piaojia turns WeChat Pay and Alipay transactions into a browsable collection of receipts. The ledger and OCR run locally. Everyday bookkeeping works offline without an account. The app interface is in Simplified Chinese.
 
-[Version 4.0.0](docs/releases/4.0.0.md) separates payment channels from funding accounts. It adds a balance preview for unassigned payments, an offline lunar calendar and a Daily Piglet shortcut. The download above points to the public 3.0.0 release.
+[Version 4.1.0](docs/releases/4.1.0.md) groups payments by wallet, adds a review for older card payments and checks both capture services after an update. The download above points to the public 3.0.0 release.
 
 <p align="center">
 <img src="docs/images/v4-home.png" width="31%" alt="Overview"> <img src="docs/images/v4-almanac.png" width="31%" alt="Lunar calendar"> <img src="docs/images/v4-wallet.png" width="31%" alt="Wallet">
@@ -34,7 +34,7 @@ Install the APK on Android 8.0 or later with an ARM64 or ARMv7 processor. Instal
 3. Run the on-device recognition check from the automatic capture panel. The local log keeps the last 100 processing steps and omits merchant names, amounts, notification text and images. Open a receipt to see its log. You can pause logging, clear it or copy a redacted report.
 4. Choose silent capture, a compact banner or quick category editing. Hold to pause and swipe up to dismiss. System notifications provide a fallback.
 
-Android may retain permission without reconnecting the accessibility service after an update. If it stays disconnected, re-enable **票夹 · 支付结果** in system settings. Protected windows, hidden alerts and background restrictions can prevent capture.
+After an update or reboot, open **钱包 → 自动记账** to check each service. If a granted service stays disconnected, tap **重试连接**. **复制诊断** copies a report without ledger data. If Android still has not bound the accessibility service, re-enable **票夹 · 支付结果** in system settings. Protected windows, hidden alerts and background restrictions can prevent capture.
 
 For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separately. This device-only option is off by default. It uses new bank notifications from the default SMS app without accessing the inbox or requesting SMS permissions. Matching wallet and bank alerts can be combined. Uncertain duplicates go to review.
 
@@ -46,9 +46,9 @@ For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separ
 
 ## Ledger balances
 
-Balances are calculated locally. When you use a bank card through Alipay, Alipay is the channel and the card is the funding account. A posted expense with no known funding account counts toward spending while leaving the account balances unchanged.
+Balances are calculated locally. By default, a ¥2 card payment through Alipay reduces the Alipay ledger balance from ¥20 to ¥18. The card balance stays unchanged. WeChat Pay follows the same rule. Direct card charges still go to the card account.
 
-Choose defaults in **钱包 → 默认扣款账户** for future payments that lack a funding method. Review existing payments individually in **钱包 → 待分配账户** and preview the effect on each balance before saving.
+Choose the account for each wallet in **钱包 → 扣款规则**, or select **按付款方式** to follow the detected funding method. Rules apply to future expenses and refunds. Under **钱包 → 核对绑卡支出**, preview each eligible card payment before moving it to a wallet. Use **待分配账户** for entries without an account.
 
 ## Features
 

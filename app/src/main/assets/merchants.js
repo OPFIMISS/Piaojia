@@ -4,15 +4,8 @@ let reconciliation=null
 function merchantReadiness(){
  if(!native)return ''
  let link='recognitionLog',key='',title='通知和无障碍已连接',hint='可在本机核对支付结果',iconName='circle-check'
- if(!cfg.access||!status.page){
-  link='permit';key='page';iconName='scan-text'
-  title=!cfg.access?'无障碍记账已暂停':status.pageEnabled?'无障碍已授权，服务未连接':'无障碍记账未开启'
-  hint='通知没写店名时，支付页可以补充'
- }else if(!cfg.listen||!status.notice){
-  link='permit';key='notice';iconName='bell-ring'
-  title=!cfg.listen?'通知记账已暂停':status.noticeEnabled?'支付通知服务未连接':'通知记账未开启'
-  hint='支付页关闭后，通知仍能补充交易信息'
- }else if(status.api>=34&&!status.windowOcr){
+ if(!cfg.access||!status.page||!cfg.listen||!status.notice)return ''
+ if(status.api>=34&&!status.windowOcr){
   link='windowOcr';iconName='scan-eye';title='已接通文字识别，窗口识图未开启';hint='店名只显示在图片里时，需要单独授权'
  }else if(status.api>=34&&!status.windowEarly){
   link='windowOcr';iconName='scan-eye';title='入账后识图已开启';hint='支付页关得快？可提前识别成功页'
@@ -291,7 +284,7 @@ function merchantAction(a,v){
   if(!r||r.kind!=='out'||r.state==='review'||r.future||r.deleted||!merchantName(r))return toast('原账已变更')
   const {n,amt,account,channel,logo,currency,orig}=r
   const cat=merchantRule(n,'out')?.cat||r.cat
-  edit({n,cat,subcat:cat===r.cat?r.subcat:'',amt,account,channel,logo,currency:currency||'CNY',orig,kind:'out',src:'手记'})
+  edit({n,cat,subcat:cat===r.cat?r.subcat:'',amt,...(channelAccount(channel)?resolveFunding(channel,'out'):{account}),channel,logo,currency:currency||'CNY',orig,kind:'out',src:'手记'})
   break
  }
  default:return false

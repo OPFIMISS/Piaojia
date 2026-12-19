@@ -1,9 +1,19 @@
-// A channel is the route of a payment. Only the account on a posted bill changes its balance.
+// Routing is resolved when a payment is recorded. Editing a rule never rewrites past balances.
 const unknownAccount='未知账户'
 const mapKey=channel=>channel==='微信'?'wxAccount':channel==='支付宝'?'aliAccount':''
 const accountByName=name=>cfg.accounts.find(a=>a.n===name)
 const accountByRole=role=>cfg.accounts.find(a=>a.role===role)||accountByName(role)
 const accountNames=()=>[unknownAccount,...cfg.accounts.map(a=>a.n)]
+function channelAccount(channel,kind='out'){
+ const key=mapKey(channel)
+ if(!key||!['out','refund'].includes(kind)||cfg[key]==='')return
+ return accountByName(cfg[key])||accountByRole(channel)
+}
+function methodLabel(s){
+ if(/组合|多种|\+|和银行卡|与银行卡|混合/.test(s))return '组合付款'
+ if(/银行|信用卡|储蓄卡|借记卡|贷记卡|卡尾号|尾号\d{3,4}|^(工行|农行|中行|建行|交行|招行|邮储)\b/.test(s))return '银行卡'
+ return s.match(/余额宝|零钱通|花呗|零钱|余额/)?.[0]||''
+}
 function accountDelta(a,r){
  if(!a||r.deleted||r.future||r.state==='review'||r.t<(a.asOf||0))return 0
  return (r.account===a.n?(r.kind==='out'||r.kind==='move'?-r.amt:r.amt):0)+(r.kind==='move'&&r.to===a.n?r.amt:0)
@@ -13,6 +23,7 @@ function paymentLabel(r){
  if(r.future)return ''
  const ch=r.channel,name=r.account
  if(!accountByName(name))return ch?ch+' · 账户待定':'账户待定'
+ if(ch===name&&mapKey(ch)&&r.payMethod==='银行卡')return ch+'绑卡'
  return ch&&name!==ch?ch+' / '+name:name
 }
 function fundingMethod(lines){
@@ -27,16 +38,15 @@ function fundingMethod(lines){
 }
 function resolveFunding(channel,kind,method=''){
  const s=String(method||'').normalize('NFKC').replace(/\s+/g,'').replace(/(?:支付|扣款|付款)$/,'')
- const choice=(a,source)=>({account:a?.n||unknownAccount,accountSource:source})
- if(!s||/^(微信|支付宝|自动扣费|免密)$/.test(s)){
-  const key=mapKey(channel),a=key&&kind==='out'&&accountByName(cfg[key])
-  return choice(a,a?'default':'unknown')
- }
- if(/组合|多种|\+|和银行卡|与银行卡|混合/.test(s))return choice(null,'unmapped')
+ const route=channelAccount(channel,kind),payMethod=methodLabel(s)
+ const choice=(a,source)=>({account:a?.n||unknownAccount,accountSource:source,...(payMethod?{payMethod}:{})})
+ if(route)return choice(route,'channel')
+ if(!s||/^(微信|支付宝|自动扣费|免密)$/.test(s))return choice(null,'unknown')
+ if(payMethod==='组合付款')return choice(null,'unmapped')
  let a
  const special=s.match(/余额宝|零钱通|花呗/)
  if(special)a=accountByRole(special[0])
- else if(/银行|信用卡|储蓄卡|借记卡|贷记卡|卡尾号|尾号\d{3,4}|^(工行|农行|中行|建行|交行|招行|邮储)\b/.test(s)){
+ else if(payMethod==='银行卡'){
   const matches=cfg.accounts.filter(({n})=>n!=='银行卡'&&n.length>=2&&s.includes(n)&&/银行|信用卡|储蓄卡|借记卡|贷记卡|^(\d{4}|工行|农行|中行|建行|交行|招行|邮储)$/.test(n))
   a=matches.sort((l,r)=>r.n.length-l.n.length)[0]||accountByRole('银行卡')
  }else if(channel==='微信'&&/^(微信)?零钱$/.test(s))a=accountByRole('微信')
@@ -47,10 +57,19 @@ function resolveFunding(channel,kind,method=''){
 function unassigned(){
  return data.filter(r=>!r.deleted&&!r.future&&r.state==='posted'&&r.kind!=='move'&&!accountByName(r.account))
 }
+function cardReviewTarget(r){
+ if(r.deleted||r.future||r.state!=='posted'||r.kind!=='out'||r.manual||r.accountChosen||
+    !['method','bank'].includes(r.accountSource)||!accountByName(r.account))return
+ const target=channelAccount(r.channel)
+ if(!target||target.n===r.account)return
+ if(r.payMethod==='银行卡'||r.bankNotice||r.accountSource==='bank'||r.account===accountByRole('银行卡')?.n||
+    methodLabel(r.account)==='银行卡'||/^支付方式 · .*银行/.test(r.note||''))return target
+}
 function walletRoutes(){
- const count=unassigned().length
+ const count=unassigned().length,cards=data.filter(cardReviewTarget).length
  return '<div class="rows wallet-routes">'+(count?row('unassigned','circle-alert','待分配账户',count+' 笔未计入余额'):'')+
-  row('accountMap','arrow-left-right','默认扣款账户','微信 · 支付宝','wallet')+'</div>'
+  row('accountMap','arrow-left-right','扣款规则','微信 · 支付宝','wallet')+
+  (cards?row('cardReview','history','核对绑卡支出',cards+' 笔可调整'):'')+'</div>'
 }
 function fundingSummary(r){
  if(r.state==='review')return '待确认，暂不计入余额'
@@ -62,32 +81,45 @@ function fundingSummary(r){
  return (delta>0&&!cfg.hide?'＋':'')+cash(delta)
 }
 function fundingDetails(r){
- const source={default:'默认扣款账户',method:'付款方式',bank:'银行通知',chosen:'手动指定'}[r.accountSource]
- return kv('支付渠道',r.channel||'未指定')+kv('资金账户',r.account||unknownAccount)+kv('转入账户',r.to)+
-  kv('账户来源',source)+kv('余额变化',fundingSummary(r))
+ const source={channel:'按支付渠道',default:'原默认账户',method:'按付款方式',bank:'银行通知',chosen:'手动指定'}[r.accountSource]
+ const card=r.payMethod==='银行卡'&&mapKey(r.channel)
+ const channel=card?r.channel+' · 绑定银行卡':r.channel||'未指定'
+ return kv('支付渠道',channel)+kv('付款方式',card?'':r.payMethod)+kv(r.kind==='move'?'转出账户':'记账账户',r.account||unknownAccount)+kv('转入账户',r.to)+
+  kv('记账规则',source)+kv('余额变化',fundingSummary(r))
 }
 function fundingDetailAction(r){
  if(r.kind==='move'||r.state!=='posted')return ''
  const assigned=accountByName(r.account)
- return row('assignAccount','wallet',assigned?'更改资金账户':'分配资金账户',assigned?'只改本笔':'已计入收支',r.id)
+ const target=cardReviewTarget(r)
+ return row('assignAccount','wallet',assigned?'更改记账账户':'分配记账账户',target?'可改到'+target.n:assigned?'只改本笔':'已计入收支',r.id)
 }
 let mapFromWallet=false
 function accountMapping(wallet){
  mapFromWallet=wallet
  const label=channel=>{
   const key=mapKey(channel)
-  return pick(key,channel==='微信'?'微信支付':'支付宝',accountNames(),cfg[key])
+  const options=Object.fromEntries([...cfg.accounts.map(a=>[a.n,a.n]),['','按付款方式']])
+  return pick(key,channel==='微信'?'微信支付':'支付宝',options,channelAccount(channel)?.n||'')
  }
- panel('accountMap','默认扣款账户',hint('支付渠道是用什么付，资金账户是从哪里扣。例如用支付宝刷银行卡，只减少银行卡的账本余额。',true)+
-  section('未注明付款方式的支出')+label('微信')+label('支付宝')+
-  hint('已识别的零钱、余额或银行卡优先。选「未知账户」时，待分配的支出只计入收支。设置只影响后续记账。'),
+ panel('accountMap','扣款规则',hint('每笔只扣一个账户。即使用了绑定的银行卡，也会记到下方选定的账户。',true)+
+  pair(label('微信'),label('支付宝'))+'<div id="route-example" aria-live="polite"></div>'+
+  hint('仅影响新支出和退款。选「按付款方式」时，按识别到的银行卡、零钱或余额等记账。'),
   cap('saveMap','保存'),false,'',wallet?'':'capture')
+ const explain=()=>{
+  $('#route-example',layer).innerHTML=['支付宝','微信'].map(channel=>{
+   const name=val(mapKey(channel)),text=name?'从「'+name+'」扣款':'按卡片所属账户扣款'
+   return '<div class="route-line">'+logo({n:channel},31)+'<span><b>'+channel+'绑卡支付</b><small>'+h(text)+'</small></span></div>'
+  }).join('')
+ }
+ form('aliAccount').onchange=form('wxAccount').onchange=explain
+ explain()
 }
 function leaveAccountMap(){if(mapFromWallet)closePanel();else capture()}
-function assignmentList(){
- const rows=unassigned()
- panel('unassigned','待分配账户',hint('这些流水已计入收支。选好资金账户后，保存前可预览余额变化。')+
-  (rows.length?'<div id="unassigned-list"></div>':empty('circle-check','账户都已分配')),'',true)
+function assignmentList(cards=false){
+ const rows=cards?data.filter(cardReviewTarget):unassigned()
+ panel(cards?'cardReview':'unassigned',cards?'核对绑卡支出':'待分配账户',
+  hint(cards?'这些支出原来记在银行卡上。点开预览，保存后才会改到对应的支付账户。':'这些流水已计入收支。选好账户后，保存前可预览余额变化。')+
+  (rows.length?'<div id="unassigned-list"></div>':empty('circle-check',cards?'绑卡支出已核对':'账户都已分配')),'',true)
  if(!rows.length)return
  const host=$('#unassigned-list',layer),scroll=$('.card-scroll',layer)
  let i=0
@@ -99,11 +131,11 @@ let assignment=null
 function assignAccount(id){
  const r=findRow(id)
  if(!r||r.state!=='posted'||r.kind==='move'||r.future)return toast('这笔账已变更')
- const from=activeSheet==='unassigned'?'unassigned':'detail'
+ const from=['unassigned','cardReview'].includes(activeSheet)?activeSheet:'detail'
  assignment={row:{...r},from}
  const info='<div class="funding-brief">'+logo(r,40)+'<div><b>'+h(noMerchant(r)?'商户待补充':r.n)+'</b><small>'+
   h([short(r.t),billTime(r),r.channel,kinds[r.kind]].filter(Boolean).join(' · '))+'</small></div><strong>'+cash(r.amt)+'</strong></div>'
- panel('assignAccount','分配资金账户',info+pick('funding','实际收付款账户',accountNames(),r.account||unknownAccount)+
+ panel('assignAccount','调整记账账户',info+pick('funding','记到哪个账户',accountNames(),cardReviewTarget(r)?.n||r.account||unknownAccount)+
   '<div id="account-preview" aria-live="polite"></div>'+hint('只更新这笔流水的账户，保留商户、分类、时间和金额。'),cap('confirmAccount','保存到原账'),false,'','returnAccount')
  const preview=()=>{
   const to=accountByName(val('funding')),old=accountByName(r.account)
@@ -119,7 +151,7 @@ function assignAccount(id){
 }
 function returnAccount(){
  const current=assignment;assignment=null
- if(current?.from==='unassigned')assignmentList()
+ if(current?.from==='unassigned'||current?.from==='cardReview')assignmentList(current.from==='cardReview')
  else if(current&&findRow(current.row.id))detail(current.row.id)
  else closePanel()
 }
@@ -132,21 +164,22 @@ function confirmAccount(){
  load()
  if(!saved){returnAccount();return toast('原账已变更，请重新核对')}
  returnAccount()
- toast('资金账户已改为「'+name+'」')
+ toast('已记到「'+name+'」')
 }
 function bindPaymentFields(r){
  const channel=form('channel'),account=form('account')
  const label=document.createElement('div')
  label.className='hint payment-hint'
  account.closest('.pair').after(label)
- let chosen=!!r.id||!!r.planId||!!r.scan||!!r.account&&r.account!==unknownAccount&&r.accountSource!=='default'
+ let chosen=!!r.parent||!!r.accountChosen||r.accountSource==='chosen'||!!r.manual||
+  !!r.account&&r.account!==unknownAccount&&!['channel','default','unknown','unmapped'].includes(r.accountSource)
  function explain(){
   const a=accountByName(account.value)
-  label.textContent=!a?'未指定资金账户，这笔账不会改变账户余额。':formKind==='move'?'转出账户和转入账户会同时更新。':
-   (channel.value?'经'+channel.value+'，':'')+(formKind==='out'?'从「'+a.n+'」扣款。':'计入「'+a.n+'」。')
+  label.textContent=!a?'未指定账户，这笔账不会改变余额。':formKind==='move'?'转出账户和转入账户会同时更新。':
+   (channel.value&&channel.value!==a.n?'经'+channel.value+'，':'')+(formKind==='out'?'从「'+a.n+'」扣款。':'计入「'+a.n+'」。')
  }
  channel.onchange=()=>{
-  if(!chosen){account.value=resolveFunding(channel.value,formKind).account;syncPickers()}
+  if(!chosen){account.value=resolveFunding(channel.value,formKind,r.payMethod).account;syncPickers()}
   explain()
  }
  account.onchange=()=>{chosen=true;explain()}
@@ -176,17 +209,21 @@ function account(v){
  const value=a?balance(a):0
  const input=cfg.hide?field('balance','账本余额（元）','','text','已隐藏，留空不修改','inputmode="decimal"'):num('balance','账本余额（元）',value)
  const roles=a?['微信','支付宝'].map(channel=>{
-  const key=mapKey(channel),current=cfg[key],isHere=current===a.n
-  return toggle(key,channel+'支出',isHere,!isHere&&current&&current!==unknownAccount?'当前默认从「'+current+'」扣款':'未注明付款方式时从这里扣款')
+  const key=mapKey(channel),current=channelAccount(channel)?.n,isHere=current===a.n
+  return toggle(key,channel+'支出和退款',isHere,isHere?'包括绑卡支付，只记本账户':current?'当前记到「'+current+'」':'当前按付款方式记账')
  }).join(''):''
  const stamp=a?.asOf?'上次校准于 '+day(a.asOf)+' '+clock(a.asOf)+'。':''
  const help='仅记录本地账本余额。校准后，从该时刻开始累计收支，先前的流水不重复计入。'
  panel('account',a?'账户详情':'添加账户',field('an','账户名称',a?.n,'text','例如 招商银行','maxlength="20"')+input+'<div id="account-change" role="status"></div>'+hint(stamp+help)+
-  (a?section('用作默认扣款账户')+'<div class="rows">'+roles+'</div>'+section('最近流水')+
+  (a?section('记到这个账户')+'<div class="rows">'+roles+'</div>'+section('最近流水')+
   '<div id="account-rows">'+recentAccountRows(a)+'</div>':''),
   (a?cap('removeAccount','移除',i,'danger'):'')+cap('saveAccount','保存',i))
  form('balance').dataset.original=String(value)
  form('an').dataset.original=a?.n||''
+ if(a)for(const channel of ['微信','支付宝']){
+  const input=form(mapKey(channel)),desc=input.closest('label').querySelector('small'),before=desc.textContent
+  input.onchange=()=>{desc.textContent=input.checked?'包括绑卡支付，只记本账户':channelAccount(channel)===a?'保存后改为按付款方式记账':before}
+ }
 }
 function saveAccount(i){
  const name=val('an'),old=cfg.accounts[i],raw=val('balance')
@@ -214,7 +251,10 @@ function saveAccount(i){
   result.initial=cents(raw)-(old?sum(data,r=>accountDelta(calibrated,r)):0)
  }
  if(old){
-  for(const k of ['wxAccount','aliAccount'])next[k]=on(k)?name:cfg[k]===old.n?unknownAccount:cfg[k]
+  for(const channel of ['微信','支付宝']){
+   const k=mapKey(channel)
+   next[k]=on(k)?name:channelAccount(channel)?.n===old.n?'':cfg[k]
+  }
   next.accounts[i]=result
  }else next.accounts.push(result)
  const previous=cfg;cfg=next

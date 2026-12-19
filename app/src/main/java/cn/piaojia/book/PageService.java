@@ -17,6 +17,7 @@ public class PageService extends AccessibilityService {
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static volatile PageService active;
     static volatile boolean bound;
+    static boolean attached(){return active!=null;}
     private static final int[] RETRIES={0,80,215,470,920,1650,2850,4300,6500,9300,11400};
     private static Pending deferred;
     private static final Runnable discardDeferred=()->deferred=null;
@@ -210,7 +211,7 @@ public class PageService extends AccessibilityService {
             if(s==null)return;
             boolean changed=s.enabled!=value;s.enabled=value;
             if(!value)s.reset();
-            else if(changed)s.configure();
+            else if(changed)restoreFilters(true);
         });
     }
     private void reset(){
@@ -235,7 +236,7 @@ public class PageService extends AccessibilityService {
     static void restoreFilters(boolean force){
         main.post(()->{
             PageService s=active;
-            if(s==null)return;
+            if(s==null||!s.enabled)return;
             long now=SystemClock.elapsedRealtime();
             if(!force&&lastRepair>0&&now-lastRepair<6000)return;
             lastRepair=now;
@@ -246,8 +247,8 @@ public class PageService extends AccessibilityService {
         });
     }
     private void reportConnection(){
-        local.edit().putLong("pageConnectedAt",bound?System.currentTimeMillis():0).apply();
-        sendBroadcast(new Intent(Book.CHANGED).setPackage(getPackageName()));
+        if(bound)local.edit().putLong("pageConnectedAt",System.currentTimeMillis()).apply();
+        AccessState.signal(this);
     }
     private void resumePending(){
         Pending request=deferred;deferred=null;main.removeCallbacks(discardDeferred);
@@ -265,6 +266,7 @@ public class PageService extends AccessibilityService {
                 pending.visionRunning=pending.earlyInFlight=false;pending.step=0;defer(pending);
             }
             active=null;bound=false;reportConnection();
+            AccessState.disconnected(this);
         }
         reset();
     }

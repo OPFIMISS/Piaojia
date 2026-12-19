@@ -27,15 +27,53 @@ function skinChoices(skins){
   return '<button type="button" aria-pressed="'+on+'" '+act('skin',id)+'><i class="sample-'+id+'">'+(on?icon('check',15):'')+'</i><b>'+title+'</b></button>'
  }).join('')+'</div>'
 }
+function serviceState(key,includePause=true){
+ const on=key==='notice'?cfg.listen:cfg.access
+ if(includePause&&!on)return 'paused'
+ if(!native)return 'preview'
+ if(status[key])return 'connected'
+ return status[key+'State']||(status[key+'Enabled']?'disconnected':'checking')
+}
+function serviceLabel(key,includePause=true){
+ const state=serviceState(key,includePause)
+ if(key==='page'&&status.pageAttached&&state==='disconnected')return '已绑定 · 配置待恢复'
+ return {paused:'已暂停',preview:'请在手机查看',checking:'正在核对授权',off:'去授权',unknown:'授权待核实',
+  connected:'已连接',connecting:'已授权 · 连接中',disconnected:'已授权 · 未连接'}[state]||'正在核对'
+}
+function serviceSummary(){
+ return [['notice','通知'],['page','无障碍']].filter(([key])=>serviceState(key)!=='paused')
+  .map(([key,label])=>label+serviceLabel(key).replace('已授权 · ','')).join('，')||'自动记账已暂停'
+}
 function accessCheck(){
+ const line=(key,label,symbol)=>{
+  const state=serviceState(key),connected=status[key+'ConnectedAt']
+  const time=connected?(day(connected)===today()?'今天':short(connected))+' '+clock(connected):''
+  const sub=state==='connected'&&time?'本次连接 '+time:state==='disconnected'&&time?'上次连接 '+time:
+   key==='notice'?'后台扣费和支付提醒':'核对支付结果与商户'
+  return '<button class="service-line" '+act('permit',key)+'>'+icon(symbol,20)+'<span><b>'+label+'</b><small>'+h(sub)+'</small></span><strong data-state="'+state+'">'+h(serviceLabel(key))+'</strong>'+icon('chevron-right',15)+'</button>'
+ }
+ const modes=['notice','page'].map(serviceState),offline=modes.includes('disconnected')
+ let footer=''
+ if(native){
+  const checking=modes.some(m=>m==='checking'||m==='connecting')
+  const text=offline?'重试连接':checking?'正在检查':'重新检查'
+  footer='<div class="access-check"><span>'+icon('shield-check',16)+(status.accessAt?'上次检查 '+clock(status.accessAt):'服务连接')+'</span><button '+act('checkAccess')+'>'+icon('refresh-cw',15)+' '+text+'</button></div>'
+ }
+ return '<section class="service-check" aria-live="polite">'+line('notice','通知记账','bell-ring')+line('page','无障碍记账','scan-text')+footer+'</section>'+connectionHelp()
+}
+function connectionHelp(){
  if(!native)return ''
- return '<div class="access-check"><span>'+icon('shield-check',17)+(status.accessAt?'权限检查 · '+clock(status.accessAt):'系统权限')+'</span><button '+act('checkAccess')+'>'+icon('refresh-cw',15)+' 重新检查</button></div>'
+ const notice=serviceState('notice')==='disconnected',page=serviceState('page')==='disconnected'
+ if(!notice&&!page)return ''
+ const lines=[]
+ if(notice)lines.push(status.retryResult==='系统未接受连接请求'?'系统未接受通知重连请求。':'通知监听还未接通，后台扣款可能漏记。')
+ if(page)lines.push((status.pageAttached?'支付页识别范围尚未恢复。':'无障碍仍在等待系统连接。')+'重试后若没有恢复，可在系统设置中重新启用「票夹 · 支付结果」。')
+ return '<div class="access-repair">'+hint(lines.join(''))+'<div>'+
+  (notice?cap('goPermission','通知读取设置','notice','soft'):'')+(page?cap('goPermission','无障碍设置','page','soft'):'')+cap('copyAccess','复制诊断','','text')+'</div></div>'
 }
 function accessBanner(){
- if(!native||!status.afterUpdate)return ''
- let info=['悬浮窗'+(status.overlay?'已授权':'未授权')]
- if(cfg.access)info.push('无障碍'+(status.pageEnabled||status.page?pageState():'未授权'))
- return '<section class="upgrade-status"><button '+act('capture')+'>'+icon('shield-check',21)+'<span>已检查升级后的权限<small>'+h(info.join(' · '))+'</small></span>'+icon('chevron-right',15)+'</button>'+btn('dismissUpgrade','x','收起权限提示')+'</section>'
+ if(!native||!status.afterUpdate||!cfg.listen&&!cfg.access)return ''
+ return '<section class="upgrade-status"><button '+act('capture')+'>'+icon('shield-check',21)+'<span>更新后的自动记账<small>'+h(serviceSummary())+'</small></span>'+icon('chevron-right',15)+'</button>'+btn('dismissUpgrade','x','收起权限提示')+'</section>'
 }
 function ackUpdate(){
  if(native&&status.afterUpdate){bridge('ackUpdate');status.afterUpdate=false}
@@ -51,15 +89,15 @@ function updateAccess(d,manual=false){
  Object.assign(status,d)
  if(drawer||!changed&&!manual)return
  if(activeSheet==='capture')refreshCapture()
+ else if(activeSheet==='permit')refreshPermit()
  else if(!activeSheet&&tab===0&&status.afterUpdate)draw()
 }
 function recheckAccess(){
  if(!native)return
- updateAccess(bridge('checkAccess'),true)
- const access=cfg.access?'无障碍'+(status.page||status.pageEnabled?pageState():'未授权')+' · ':''
- toast(access+'悬浮窗'+(status.overlay?'已授权':'未授权'))
+ const repair=['notice','page'].some(k=>serviceState(k)==='disconnected')
+ updateAccess(bridge('checkAccess',{repair}),true)
+ toast(repair?'已重新检查，连接后会自动刷新':serviceSummary())
 }
-
 // 签文、序号和画面完全离线。序号为历史记录的键，新增签只追加到末尾。
 const lotBook=[
  ['上吉','鹤来','云开一线，白鹤衔来好消息。','给想念的人捎句话'],

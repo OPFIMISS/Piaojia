@@ -1,5 +1,5 @@
 function settings(){
- panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','4.0.0')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
+ panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','4.1.0')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
 }
 function merchantHelp(){
  const last=status.merchantStatus||''
@@ -47,25 +47,16 @@ function windowOcrPanel(){
   '<div class="rows">'+toggle('windowPage','补全仅由页面记下的支出',enabled?!!status.windowPage:true,'关闭后只补有支付通知的账单')+
   toggle('windowEarly','提前识别支付成功页',enabled&&!!status.windowEarly,'通知到达前可读取成功窗口，暂存商户和金额最多 5 秒。图像不会单独生成账单。')+'</div>'+
   hint('需要无障碍服务。授权仅在本机有效。')+
-  (!status.page?row('permit','scan-text','无障碍记账',pageState(),'page'):''),
+  (!status.page?row('permit','scan-text','无障碍记账',serviceLabel('page'),'page'):''),
   (enabled?cap('toggleWindowOcr','关闭识图','off','danger'):'')+cap('toggleWindowOcr',enabled?'保存范围':'同意并开启','on'),false,'','capture')
-}
-function pageState(){
- return !cfg.access?'已暂停':status.page?'已连接':!status.pageEnabled?'去开启':status.pageConnecting?'正在连接':'已授权 · 未连接'
-}
-function pageRepair(){
- if(!native||!cfg.access||status.page||!status.pageEnabled)return ''
- if(status.pageConnecting)return hint('已授权，正在等待系统连接支付结果服务。')
- return '<div class="access-repair">'+hint('系统保留了授权，但服务尚未连接。若重新检查后仍未连接，请在系统无障碍中重新启用「票夹 · 支付结果」。')+'<div>'+cap('checkAccess','重新检查','','soft')+cap('goPermission','打开无障碍设置','page','soft')+'</div></div>'
 }
 function capture(){
  let review=data.filter(r=>r.state==='review').length
- let state=(on,ok,enabled)=>!on?'已暂停':ok?'已连接':enabled?'等待连接':'去开启'
  let last=t=>t?short(t)+' '+clock(t):'暂无记录'
  let missing=data.filter(noMerchant).length
  let mode=({silent:'静默',mini:'顶部小票',full:'悬浮编辑'})[cfg.feedback]
  let route=cfg.feedback==='silent'?'静默入账':status.overlay&&!status.overlayIssue&&!status.pin&&!cfg.hide?'悬浮小票':!status.post?'未允许通知':status.channelImportance===0?'通道已关闭':status.channelImportance<4?'通知栏 · 横幅未开启':'系统通知'
- panel('capture','自动记账',accessCheck()+merchantReadiness()+'<div class="rows">'+row('review','receipt-text','待确认',review+' 笔')+(missing?row('missingMerchant','store','待补商户',missing+' 笔'):'')+row('recognitionLog','history','商户识别日志','仅本机')+row('rules','sliders-horizontal','商户记忆',Object.keys(cfg.rules).length+' 条')+'</div>'+section('后台识别')+'<div class="rows">'+row('permit','bell-ring','通知记账',state(cfg.listen,status.notice,status.noticeEnabled),'notice')+row('bankAlerts','message-circle','银行短信通知',status.bankAlerts?(!cfg.listen||!status.notice?'等待通知连接':status.bankAvailable?'已开启':'未找到短信应用'):'未开启')+row('permit','scan-text','无障碍记账',pageState(),'page')+(status.api>=34?row('windowOcr','images','支付窗口识图',status.windowOcr?status.windowEarly?'提前识别':status.windowPage?'已开启':'仅有通知时':'未开启'):'')+toggle('doubleOcr','双模型复核',cfg.doubleOcr,'复核金额和模糊文字，关闭后识别更快',true)+row('checkOcr','scan-text','识别自检','通知 · 页面 · 识图')+row('accountMap','wallet','默认扣款账户','')+'</div>'+pageRepair()+merchantHelp()+hint('最近识别　通知 '+last(status.lastNotice)+'\n　　　　　页面 '+last(status.lastPage)).replace('\n','<br>')+section('入账反馈 · '+route)+'<div class="rows">'+row('feedback','receipt','反馈方式',mode)+row('permit','app-window','悬浮窗',status.overlay?'已允许':'去开启','overlay')+row('permit','bell','发送通知',status.post?'已允许':'去开启','post')+(status.post?row('permit','bell-ring','小票通知通道',status.channelImportance>=4?'高优先级':status.channelImportance===0?'已关闭':'检查横幅','channel'):'')+row('testFeedback','radio','发送测试小票','不写入账本')+'</div>'+(status.overlay&&status.overlayIssue?hint(status.overlayIssue,true):'')+(status.feedbackAt?hint('上次反馈　'+last(status.feedbackAt)+' · '+status.feedbackRoute):'')+(cfg.feedback!=='silent'&&!status.overlay&&!status.post?hint('尚未开启反馈权限。允许发送通知或显示悬浮窗后可见小票。',true):'')+section('设备')+'<div class="rows">'+row('power','smartphone','后台运行与排查',status.manufacturer||'Android')+'</div>','',true)
+ panel('capture','自动记账',accessCheck()+merchantReadiness()+'<div class="rows">'+row('review','receipt-text','待确认',review+' 笔')+(missing?row('missingMerchant','store','待补商户',missing+' 笔'):'')+row('recognitionLog','history','商户识别日志','仅本机')+row('rules','sliders-horizontal','商户记忆',Object.keys(cfg.rules).length+' 条')+'</div>'+section('后台识别')+'<div class="rows">'+row('bankAlerts','message-circle','银行短信通知',status.bankAlerts?(!cfg.listen||!status.notice?'等待通知连接':status.bankAvailable?'已开启':'未找到短信应用'):'未开启')+(status.api>=34?row('windowOcr','images','支付窗口识图',status.windowOcr?status.windowEarly?'提前识别':status.windowPage?'已开启':'仅有通知时':'未开启'):'')+toggle('doubleOcr','双模型复核',cfg.doubleOcr,'复核金额和模糊文字，关闭后识别更快',true)+row('checkOcr','scan-text','识别自检','通知 · 页面 · 识图')+row('accountMap','wallet','扣款规则','微信 · 支付宝')+'</div>'+merchantHelp()+hint('最近识别　通知 '+last(status.lastNotice)+'\n　　　　　页面 '+last(status.lastPage)).replace('\n','<br>')+section('入账反馈 · '+route)+'<div class="rows">'+row('feedback','receipt','反馈方式',mode)+row('permit','app-window','悬浮窗',status.overlay?'已允许':'去开启','overlay')+row('permit','bell','发送通知',status.post?'已允许':'去开启','post')+(status.post?row('permit','bell-ring','小票通知通道',status.channelImportance>=4?'高优先级':status.channelImportance===0?'已关闭':'检查横幅','channel'):'')+row('testFeedback','radio','发送测试小票','不写入账本')+'</div>'+(status.overlay&&status.overlayIssue?hint(status.overlayIssue,true):'')+(status.feedbackAt?hint('上次反馈　'+last(status.feedbackAt)+' · '+status.feedbackRoute):'')+(cfg.feedback!=='silent'&&!status.overlay&&!status.post?hint('尚未开启反馈权限。允许发送通知或显示悬浮窗后可见小票。',true):'')+section('设备')+'<div class="rows">'+(native?row('copyAccess','shield-check','复制连接诊断','不含账单内容'):'')+row('power','smartphone','后台运行与排查',status.manufacturer||'Android')+'</div>','',true)
 }
 function noMerchant(r){
  return ['通知','页面'].includes(r.src)&&!r.manual&&r.state!=='review'&&(!r.n||/^(?:(?:微信|支付宝)(?:支付|收款|转账|退款|红包|互转)?|银行卡支付|未识别|未知商户|未识别商户|待补商户|商户待补充)$/.test(r.n))
@@ -82,10 +73,14 @@ function testFeedback(system){
  bridge('testFeedback',{mode,seconds:+val('seconds')||cfg.seconds,system})
  toast(system?'已请求系统通知':status.overlay?'已请求测试小票':'已改用系统通知')
 }
+function refreshPermit(){
+ const el=$('#permit-state',layer)
+ if(el)el.textContent='系统服务 · '+serviceLabel(el.dataset.key,false)
+}
 function permit(v){
  if(['notice','page'].includes(v)){
  let notice=v==='notice'
- panel('permit',notice?'通知记账':'无障碍记账',hint(notice?'微信、支付宝的支付与自动扣费通知可独立入账，无需打开支付结果页。银行短信通知需另外开启。普通聊天、验证码和通知原文不写入账本。':'只读取微信和支付宝的支付结果，不代替你操作。金额无法核实时，商户候选在内存中保留 10 分钟，确认后才写入。Android 14 及以上可单独授权窗口识图。',true)+hint('仅在本机处理。可以单独暂停，也可以随时从系统设置撤销权限。')+toggle(notice?'listen':'access','启用这条通道',notice?cfg.listen:cfg.access,'',true),cap('goPermission','前往系统设置',v),false,'','capture')
+ panel('permit',notice?'通知记账':'无障碍记账',hint(notice?'微信、支付宝的支付与自动扣费通知可独立入账，无需打开支付结果页。银行短信通知需另外开启。普通聊天、验证码和通知原文不写入账本。':'只读取微信和支付宝的支付结果，不代替你操作。金额无法核实时，商户候选在内存中保留 10 分钟，确认后才写入。Android 14 及以上可单独授权窗口识图。',true)+'<div class="hint" id="permit-state" data-key="'+v+'">系统服务 · '+h(serviceLabel(v,false))+'</div>'+toggle(notice?'listen':'access','启用这条通道',notice?cfg.listen:cfg.access,'',true),cap('goPermission','前往系统设置',v),false,'','capture')
  }else bridge('permission',{type:v})
 }
 function photoControls(){
@@ -183,7 +178,7 @@ function settingAction(a,v,b){
   const last=status.lastBank?short(status.lastBank)+' '+clock(status.lastBank):'暂无'
   panel('bankAlerts','银行短信通知',hint('水电、出行等费用只发银行短信时，可用通知补记。',true)+
    hint('只识别系统默认短信应用新弹出的银行扣款通知。无需短信权限，不查收件箱，不保存短信原文、卡号或余额。与支付通知可能重复时会合并或转入待确认。')+
-   ((!cfg.listen||!status.notice)?row('permit','bell-ring','通知记账','需要开启','notice'):'')+
+   ((!cfg.listen||!status.notice)?row('permit','bell-ring','通知记账',serviceLabel('notice'),'notice'):'')+
    (enabled&&!status.bankAvailable?hint('未找到系统默认短信应用，请检查默认应用设置。',true):'')+
    hint('最近识别　'+last+'。短信应用需允许通知显示交易详情。'),
    cap('toggleBankAlerts',enabled?'关闭短信通知记账':'同意并开启',enabled?'off':'on',enabled?'danger':'solid'),false,'','capture')
@@ -195,6 +190,7 @@ function settingAction(a,v,b){
  case 'refreshLog':refreshLog();break
  case 'returnFromLog':returnFromLog();break
  case 'toggleLog':refreshLog({enabled:v==='on'});break
+ case 'copyAccess':if(native&&bridge('copyAccess').copied)toast('已复制服务连接诊断');break
  case 'copyLog':{
   const result=bridge('copyLog',{id:logEntry})
   toast(result.copied?'已复制脱敏诊断':'暂无可复制的记录')
@@ -254,7 +250,7 @@ function settingAction(a,v,b){
  case 'classify':{let r=findRow(v);aiRow=v;prepareAI('classify','名称 '+r.n+'，分类 '+cats(r.kind).join('、'));break}
  case 'askAI':working('等待 AI 回复');bridge('ask',{...requestTarget,type:aiType,text:aiPayload});break
  case 'privacy':panel('privacy','权限与数据说明',hint('账本保存在应用私有空间。备份单独加密，卸载前请主动备份。导入只访问选中的文件。截图中的时间、金额与唯一原账相符时直接补齐商户。支付窗口识图默认关闭。开启后按所选范围在本机补全商户，图像随用随清。另行同意提前识别后，可在通知前读取支付成功窗口，商户和金额最多暂存 5 秒。',true)+hint('未读到页面金额时，已有支出的商户候选只在内存中保留 10 分钟，需你确认。商户识别日志只在本机保留最近 100 条处理记录，可暂停或清空。通知记账可独立记录已完成的后台扣费。银行短信通知默认关闭，开启后只处理默认短信应用的银行交易提醒，不读取收件箱。自动记账不依赖网络。仅主动使用 WebDAV、局域网同步、AI 或 PigHub 时联网。每日猪猪内置 '+piglets.length+' 张 PigHub 图片，可离线使用。点开「今日客串」只向 pighub.top 请求图片，不发送账本内容。局域网同步仅交换账单和删除标记。系统可能限制通知内容、页面可见字段和后台运行。')+hint('如不再使用某项服务，请到对应系统设置中撤销授权。'));break
- case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>4.0.0　·　Android</small></div>'+hint('农历与节气数据由 lunar-javascript 生成。每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
+ case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>4.1.0　·　Android</small></div>'+hint('农历与节气数据由 lunar-javascript 生成。每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
  default:if(!providerAction(a,v,b))toast('暂时无法执行此操作')
  }
 }

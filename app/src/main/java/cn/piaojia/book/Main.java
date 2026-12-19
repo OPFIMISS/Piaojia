@@ -43,7 +43,13 @@ public final class Main extends FragmentActivity {
     private JSONObject staged;
     private Nearby nearby;
     private final BroadcastReceiver updates=new BroadcastReceiver(){
-        @Override public void onReceive(Context ctx,Intent intent){ui.removeCallbacks(refresh);ui.postDelayed(refresh,110);}
+        @Override public void onReceive(Context ctx,Intent intent){
+            if(intent.getBooleanExtra("connection",false)){
+                if(foreground&&!dead){checkAccess();verifyConnections();}
+                return;
+            }
+            ui.removeCallbacks(refresh);ui.postDelayed(refresh,110);
+        }
     };
     public void onCreate(Bundle b){
         super.onCreate(b);book=Book.get(this);local=getSharedPreferences("local",MODE_PRIVATE);
@@ -64,6 +70,7 @@ public final class Main extends FragmentActivity {
         if(Build.VERSION.SDK_INT>=33)registerReceiver(updates,new IntentFilter(Book.CHANGED),RECEIVER_NOT_EXPORTED);else registerReceiver(updates,new IntentFilter(Book.CHANGED));
         long updated=getPackageManagerTimestamp();
         if(updated>local.getLong("updateSeen",0)){
+            AccessState.settling();
             SharedPreferences.Editor e=local.edit().putLong("updateSeen",updated);
             e.putBoolean("afterUpdate",true);
             e.apply();
@@ -127,11 +134,17 @@ public final class Main extends FragmentActivity {
         Book.io.execute(()->{
             if(!foreground||dead)return;
             JSONObject state=AccessState.check(getApplicationContext());
+            if(!state.optBoolean("recheck"))ui.removeCallbacks(verifyBinding);
             if(foreground&&!dead&&ready&&!locked)send("access",state);
         });
     }
     private final Runnable recheck=this::checkAccess;
-    private final Runnable verifyBinding=()->{if(!PageService.bound&&foreground&&!dead)checkAccess();};
+    private final Runnable verifyBinding=()->{if(foreground&&!dead&&(!PageService.bound||!Capture.bound))checkAccess();};
+    private void verifyConnections(){
+        ui.removeCallbacks(verifyBinding);
+        if(!foreground||dead||Capture.bound&&PageService.bound)return;
+        for(long wait:new long[]{650,2400,5100,8700,13500})ui.postDelayed(verifyBinding,wait);
+    }
     protected void onResume(){
         super.onResume();foreground=true;
         if(!locked&&backgroundAt>0&&Vault.has(this,"pin")){
@@ -140,9 +153,7 @@ public final class Main extends FragmentActivity {
         }
         if(!locked&&web!=null)web.setVisibility(View.VISIBLE);
         backgroundAt=0;send("refresh",new JSONObject());
-        checkAccess();ui.removeCallbacks(recheck);ui.postDelayed(recheck,800);
-        ui.removeCallbacks(verifyBinding);
-        if(!PageService.bound){ui.postDelayed(verifyBinding,2450);ui.postDelayed(verifyBinding,6200);}
+        checkAccess();verifyConnections();
     }
     protected void onPause(){foreground=false;ui.removeCallbacks(recheck);ui.removeCallbacks(verifyBinding);send("mask",new JSONObject());super.onPause();}
     protected void onStop(){
@@ -204,7 +215,7 @@ public final class Main extends FragmentActivity {
         boolean bankAlerts=local.getBoolean("bankAlerts",false);
         return Book.put(state,"bankAlerts",bankAlerts,"bankAvailable",bankAlerts&&Capture.smsPackage(this)!=null,"lastBank",local.getLong("lastBank",0),
             "windowOcr",local.getBoolean("windowOcr",false),"windowPage",local.getBoolean("windowPage",false),"windowEarly",local.getBoolean("windowEarly",false),
-            "dark",night,"lastNotice",local.getLong("lastNotice",0),"lastPage",local.getLong("lastPage",0),"pin",Vault.has(this,"pin"),"ai",ai.has("key"),"profileId",ai.optString("id"),"providerName",ai.optString("name"),"url",ai.optString("url"),"model",ai.optString("model"),"dir",Backup.dir(this)!=null,"auto",Vault.has(this,"auto"),"dav",dav.has("password"),"davUrl",dav.optString("url"),"davUser",dav.optString("user"),"lastBackup",local.getLong("lastBackup",0),"backupFailed",local.getBoolean("backupFailed",false),"manufacturer",Build.MANUFACTURER,"os",Build.VERSION.RELEASE);
+            "dark",night,"pin",Vault.has(this,"pin"),"ai",ai.has("key"),"profileId",ai.optString("id"),"providerName",ai.optString("name"),"url",ai.optString("url"),"model",ai.optString("model"),"dir",Backup.dir(this)!=null,"auto",Vault.has(this,"auto"),"dav",dav.has("password"),"davUrl",dav.optString("url"),"davUser",dav.optString("user"),"lastBackup",local.getLong("lastBackup",0),"backupFailed",local.getBoolean("backupFailed",false),"manufacturer",Build.MANUFACTURER,"os",Build.VERSION.RELEASE);
     }
     private void permissions(String type){
         try{
@@ -329,12 +340,18 @@ public final class Main extends FragmentActivity {
                 JSONObject flags;
                 try{flags=status();}catch(Exception ex){flags=Book.put(AccessState.read(this),"pin",Vault.has(this,"pin"),"credentialsUnavailable",true);}
                 return Book.put(book.snapshot(false),"status",flags);
-            case "checkAccess":PageService.restoreFilters(true);ui.removeCallbacks(recheck);ui.postDelayed(recheck,450);return AccessState.check(getApplicationContext());
+            case "checkAccess":
+                ui.post(this::verifyConnections);
+                return AccessState.check(getApplicationContext(),a.optBoolean("repair"));
             case "ackUpdate":local.edit().putBoolean("afterUpdate",false).apply();break;
             case "removePhoto":
                 if("wall".equals(a.optString("type"))||"avatar".equals(a.optString("type")))deleteFile(a.getString("type")+".jpg");
                 break;
-            case "ready":ready=true;ui.post(this::applyInsets);String next=route;route="";return Book.json("route",next);
+            case "ready":
+                ready=true;ui.post(this::applyInsets);
+                // A service can connect between the initial snapshot and WebView readiness.
+                checkAccess();
+                String next=route;route="";return Book.json("route",next);
             case "assignAccount":return Book.json("saved",book.assignAccount(a));
             case "saveMerchant":return Book.json("saved",book.saveMerchant(a));
             case "saveMerchants":return Book.json("saved",book.saveMerchants(a.getJSONArray("items")));
@@ -355,8 +372,10 @@ public final class Main extends FragmentActivity {
                     catch(ActivityNotFoundException unavailable){fail("没有可用的浏览器");}
                 });break;
             case "recognitionLog":return RecognitionLog.read(this,a);
+            case "copyAccess":
             case "copyLog":{
-                String report=RecognitionLog.report(RecognitionLog.read(this,new JSONObject()).getJSONArray("events"),a.optString("id"));
+                String report=op.equals("copyAccess")?AccessState.report(this):
+                        RecognitionLog.report(RecognitionLog.read(this,new JSONObject()).getJSONArray("events"),a.optString("id"));
                 if(report.isEmpty())return Book.json("copied",false);
                 ClipData clip=ClipData.newPlainText("票夹识别诊断","票夹 "+getPackageManager().getPackageInfo(getPackageName(),0).versionName+
                         " · Android "+Build.VERSION.SDK_INT+"\n"+report);
@@ -367,7 +386,15 @@ public final class Main extends FragmentActivity {
                 getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
                 return Book.json("copied",true);
             }
-            case "update":book.update(a,false);break;
+            case "update":{
+                JSONObject prefs=a.optJSONObject("cfg"),old=prefs==null?null:book.cfg();
+                book.update(a,false);
+                if(prefs!=null&&(old.optBoolean("listen",true)!=prefs.optBoolean("listen",true)||
+                        old.optBoolean("access",true)!=prefs.optBoolean("access",true))){
+                    ui.post(()->{checkAccess();verifyConnections();});
+                }
+                break;
+            }
             case "shield":ui.post(()->{if(a.optBoolean("visible"))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);else if(!book.cfg().optBoolean("private")||Build.VERSION.SDK_INT>=33)getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);});break;
             case "bars":ui.post(()->bars(a));break;
             case "exit":ui.post(()->moveTaskToBack(true));break;

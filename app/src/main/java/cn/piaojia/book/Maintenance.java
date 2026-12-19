@@ -9,6 +9,16 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public class Maintenance extends JobService {
+    private static final int CHECK_ACCESS=772;
+    // One deferred check survives the short package-replacement broadcast and a cold process.
+    static void checkLater(Context c){
+        try{
+            JobScheduler scheduler=c.getSystemService(JobScheduler.class);
+            if(scheduler.getPendingJob(CHECK_ACCESS)==null)
+                scheduler.schedule(new JobInfo.Builder(CHECK_ACCESS,new ComponentName(c,Maintenance.class))
+                    .setMinimumLatency(8500).setOverrideDeadline(20000).build());
+        }catch(RuntimeException ignored){} // Foreground checks still run if background jobs are restricted.
+    }
     static void schedule(Context c){
         JobScheduler j=c.getSystemService(JobScheduler.class);
         if(j.getPendingJob(771)==null)j.schedule(new JobInfo.Builder(771,new ComponentName(c,Maintenance.class)).setPersisted(true).setPeriodic(3*3600000L).build());
@@ -84,8 +94,15 @@ public class Maintenance extends JobService {
         if(due)sp.edit().putLong("lastBackup",today).putBoolean("backupFailed",false).apply();
     }
     public boolean onStartJob(JobParameters p){
+        if(p.getJobId()==CHECK_ACCESS){
+            Book.io.execute(()->{
+                try{AccessState.check(getApplicationContext(),true);}
+                finally{new android.os.Handler(getMainLooper()).post(()->jobFinished(p,false));}
+            });
+            return true;
+        }
         new Thread(()->{try{remind(this,Book.get(this).cfg());maintain(this,false);}catch(Exception e){getSharedPreferences("local",0).edit().putBoolean("backupFailed",true).apply();}finally{jobFinished(p,false);}},"pj-maintenance").start();return true;
     }
-    public boolean onStopJob(JobParameters p){return true;}
+    public boolean onStopJob(JobParameters p){return p.getJobId()!=CHECK_ACCESS;}
 }
 

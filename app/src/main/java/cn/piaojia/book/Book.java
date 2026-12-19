@@ -291,16 +291,20 @@ final class Book extends SQLiteOpenHelper {
                 if(!only.optBoolean("categoryChosen")&&"未分类".equals(only.optString("cat")))
                     put(only,"cat",saved==null?t.cat:saved.optString("cat",t.cat));
             }
-            if(!t.bankNotice){
-                if("银行卡".equals(only.optString("channel")))put(only,"channel",t.channel);
-                if(only.optString("ref").isEmpty()&&!t.ref.isEmpty())put(only,"ref",t.ref);
+            if(!t.bankNotice&&only.optString("ref").isEmpty()&&!t.ref.isEmpty())put(only,"ref",t.ref);
+            // When the SMS came first, compare the next wallet event against the wallet
+            // evidence we just received. Otherwise a page followed by a notice looks like two notices.
+            if(!t.bankNotice&&only.optBoolean("bankNotice")){
+                put(only,"src",t.source);
+                if(!t.pageSession.isEmpty())put(only,"pageSession",t.pageSession);
             }
-            if(t.bankNotice)Funding.enrich(only,Funding.resolve(cfg(),t));
+            Funding.pairBank(cfg(),only,t);
             put(only,"bankPaired",true);
             writeRow(only,true);
         }
         RecognitionLog.record(app,id,only.optString("channel"),"银行短信通知",enrich?"扣款与原账一致，已补全商户":"扣款已匹配原账，未重复入账");
         if(enrich){PageService.resolved(app,id,"扣款通知已补全商户");Feedback.enriched(app,only,cfg());}
+        else if(!t.bankNotice&&generic(only.optString("n")))followMerchant(t,only);
         changed();
         return Match.Decision.MERGE;
     }
@@ -361,7 +365,8 @@ final class Book extends SQLiteOpenHelper {
                         boolean enriched=!t.pending&&!a.optBoolean("manual")&&!a.optBoolean("deleted")&&generic(a.optString("n"))&&!generic(t.name);
                         linkNotice(db,t,a.optString("id"),now);
                         Funding.Choice next=Funding.resolve(cfg,t);
-                        boolean fundingChanged=!t.pending&&a.optLong("amt")==t.amount&&(!t.supplementOnly||"method".equals(next.source))&&Funding.enrich(a,next);
+                        boolean fundingChanged=!t.pending&&a.optLong("amt")==t.amount&&
+                                (!t.supplementOnly||!next.method.isEmpty()||"method".equals(next.source))&&Funding.enrich(a,next);
                         if(sameNotice&&!enriched&&!fundingChanged){
                             if(!generic(t.name)&&!same)RecognitionLog.record(app,linked,t.channel,"通知更新","原账已有商户，未覆盖");
                             db.setTransactionSuccessful();return;
@@ -397,16 +402,18 @@ final class Book extends SQLiteOpenHelper {
             Funding.Choice funding=Funding.resolve(cfg,t);
             if(upgrade!=null){
                 id=upgrade.getString("id");
-                if(upgrade.optBoolean("accountChosen")||
+                if(upgrade.optBoolean("accountChosen")||"channel".equals(upgrade.optString("accountSource"))||
                         !Funding.UNKNOWN.equals(upgrade.optString("account",Funding.UNKNOWN))&&
                         !"default".equals(upgrade.optString("accountSource"))&&
-                        ("unknown".equals(funding.source)||"default".equals(funding.source)))
-                    funding=new Funding.Choice(upgrade.optString("account"),upgrade.optString("accountSource","method"));
+                        "unknown".equals(funding.source))
+                    funding=new Funding.Choice(upgrade.optString("account"),upgrade.optString("accountSource","method"),funding.method);
                 if(generic(t.name)&&!generic(upgrade.optString("n"))){t.name=upgrade.optString("n");t.cat=upgrade.optString("cat",t.cat);}
                 if(t.pageSession.isEmpty())t.pageSession=upgrade.optString("pageSession");
                 if(t.ref.isEmpty())t.ref=upgrade.optString("ref");
             }
-            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",funding.account,"accountSource",funding.source,"note",t.account.isEmpty()?"":"支付方式 · "+t.account,"src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
+            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",funding.account,"accountSource",funding.source,"note","","src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
+            String method=funding.method.isEmpty()&&upgrade!=null?upgrade.optString("payMethod"):funding.method;
+            if(!method.isEmpty())row.put("payMethod",method);
             if(upgrade!=null&&upgrade.optBoolean("accountChosen"))row.put("accountChosen",true);
             if(t.bankNotice)row.put("bankNotice",true);
             if(t.backgroundDebit)row.put("backgroundDebit",true);

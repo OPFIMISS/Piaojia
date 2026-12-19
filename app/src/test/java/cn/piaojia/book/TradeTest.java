@@ -4,8 +4,8 @@ import static org.junit.Assert.*;
 import org.json.*;
 import java.time.*;
 public class TradeTest {
-    @Test public void fundingIsIndependentOfPaymentChannel()throws Exception{
-        JSONObject cfg=Book.json("aliAccount","支付宝","wxAccount","微信");
+    @Test public void paymentMethodIsAvailableAsAnExplicitAlternative()throws Exception{
+        JSONObject cfg=Book.json("aliAccount","","wxAccount","");
         for(String[] row:new String[][]{
                 {"支付宝","支付方式：余额","支付宝"},{"支付宝","扣款方式\n支付宝余额","支付宝"},
                 {"支付宝","已从银行卡扣款2.00元","银行卡"},{"支付宝","支付方式：中国工商银行储蓄卡(1234)","银行卡"},
@@ -21,8 +21,8 @@ public class TradeTest {
         assertNull(Trade.supplement("微信","普通聊天","付款方式：零钱",1000));
         Trade t=Trade.parse("支付宝","支付宝","已支付2.00元，余额18.00元","通知",1700);
         assertNotNull(t);assertEquals("",t.account);
-        assertEquals("未知账户",Funding.resolve(new JSONObject(),t).account);
-        assertEquals("default",Funding.resolve(cfg,t).source);
+        assertEquals("支付宝",Funding.resolve(new JSONObject(),t).account);
+        assertEquals("unknown",Funding.resolve(cfg,t).source);
         JSONObject original=Book.json("account","支付宝","accountSource","default","n","书店","amt",200);
         t.account="银行卡";
         assertTrue(Funding.enrich(original,Funding.resolve(cfg,t)));
@@ -33,6 +33,60 @@ public class TradeTest {
         cfg.put("accounts",new JSONArray().put(Book.json("role","支付宝","n","日用零钱")).put(Book.json("n","招商银行")));
         assertEquals("日用零钱",Funding.resolve(cfg,t).account);
         t.account="招商银行借记卡(8899)";assertEquals("招商银行",Funding.resolve(cfg,t).account);
+    }
+    @Test public void channelPaymentsKeepTheirRouteAcrossEvidenceAndRefunds(){
+        JSONObject cfg=Book.json("aliAccount","支付宝","wxAccount","未知账户");
+        Trade t=Trade.parse("支付宝","支付宝","已从银行卡扣款2.00元，用于缴纳水费","通知",1000);
+        assertNotNull(t);assertEquals(200,t.amount);
+        Funding.Choice choice=Funding.resolve(cfg,t);
+        assertEquals("支付宝",choice.account);assertEquals("channel",choice.source);assertEquals("银行卡",choice.method);
+        JSONObject row=Book.json("kind","out","account","支付宝","channel","支付宝","accountSource","channel");
+        t.account="招商银行借记卡(8899)";
+        assertTrue(Funding.enrich(row,Funding.resolve(cfg,t)));
+        assertEquals("银行卡",row.optString("payMethod"));assertFalse(row.toString().contains("8899"));
+        assertFalse(Funding.enrich(row,Funding.resolve(cfg,t)));
+        Trade bank=new Trade();bank.bankNotice=true;bank.channel="银行卡";bank.account="银行卡";
+        Funding.pairBank(cfg,row,bank);
+        assertEquals("支付宝",row.optString("account"));assertEquals("支付宝",row.optString("channel"));
+        JSONObject sms=Book.json("account","银行卡","accountSource","bank","bankNotice",true,"channel","银行卡");
+        Funding.pairBank(cfg,sms,t);
+        assertEquals("支付宝",sms.optString("account"));assertEquals("支付宝",sms.optString("channel"));
+        Book.put(sms,"account","现金","accountChosen",true,"accountSource","chosen");
+        Funding.pairBank(cfg,sms,t);assertEquals("现金",sms.optString("account"));
+        t.kind="refund";assertEquals("支付宝",Funding.resolve(cfg,t).account);
+        t.kind="move";assertEquals("银行卡",Funding.resolve(cfg,t).account);
+        t.kind="in";assertEquals("银行卡",Funding.resolve(cfg,t).account);
+        t.kind="out";t.channel="微信";t.account="零钱+银行卡";
+        assertEquals("微信",Funding.resolve(cfg,t).account);
+        bank.channel="支付宝";assertEquals("支付宝",Funding.resolve(cfg,bank).account);
+        bank.channel="银行卡";assertEquals("银行卡",Funding.resolve(cfg,bank).account);
+        Book.put(cfg,"accounts",new JSONArray().put(Book.json("role","支付宝","n","生活费")).put(Book.json("n","银行卡")));
+        t.channel="支付宝";assertEquals("生活费",Funding.resolve(cfg,t).account);
+        Book.put(cfg,"aliAccount","银行卡");assertEquals("银行卡",Funding.resolve(cfg,t).account);
+        assertEquals("支付宝",row.optString("account"));
+    }
+    @Test public void upgradeSeparatesGrantsCallbacksAndBoundedReconnection(){
+        ServiceHealth notice=new ServiceHealth(),page=new ServiceHealth();
+        assertTrue(ServiceHealth.granted(0,1,false));
+        assertTrue(ServiceHealth.granted(1,-1,false));
+        assertTrue(ServiceHealth.granted(0,-1,true));
+        assertFalse(ServiceHealth.granted(0,0,false));
+        assertEquals("checking",notice.observe(0,false,false,true,true));
+        assertEquals("connecting",notice.observe(500,false,true,true,true));
+        assertEquals("connected",page.observe(520,true,true,true,true));
+        assertEquals(ServiceHealth.Request.BIND,notice.request(500,true,true,false,true,false));
+        assertEquals(ServiceHealth.Request.NONE,notice.request(700,true,true,false,true,false));
+        assertEquals(ServiceHealth.Request.RESET,notice.request(5100,true,true,false,true,false));
+        assertEquals(ServiceHealth.Request.NONE,notice.request(5200,true,true,false,true,true));
+        assertEquals("disconnected",notice.observe(7000,false,true,true,false));
+        assertEquals("connected",notice.observe(7100,true,true,true,false));
+        assertEquals(ServiceHealth.Request.NONE,notice.request(80000,true,true,true,true,true));
+        assertEquals(ServiceHealth.Request.NONE,notice.request(80000,false,true,false,true,true));
+        assertEquals(ServiceHealth.Request.NONE,notice.request(80000,true,false,false,true,true));
+        assertEquals("unknown",page.observe(9200,false,false,false,false));
+        assertEquals("off",page.observe(9600,false,false,true,false));
+        assertEquals("connecting",page.observe(10200,false,true,true,false));
+        assertEquals(ServiceHealth.Request.BIND,notice.request(81000,true,true,false,false,true));
     }
     @Test public void backgroundDebitsDoNotRequireAResultWindow(){
         for(String[] r:new String[][]{

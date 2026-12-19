@@ -42,7 +42,7 @@ function sheetRows(cells){
  let kind=refund?'refund':move?'move':dir.includes('收入')?'in':'out'
  let skip=/交易关闭|失败|已关闭|待支付|未付款|已撤销|已取消|退款中/.test(state)
  let uncertain=/待确认|待收款|处理中|部分退款/.test(state)||(!ours&&!state)||(!refund&&!move&&!/支出|收入/.test(dir))||(move&&!get(/^转入账户/))
- result.push(candidate({t,timeUnknown:ours&&!rawTime.includes(':'),n:n||item,amt:cents(raw),kind,ref:get(refund?/退款单号|交易单号|交易订单号/:/交易单号|交易订单号|交易号/),note:[note,item!==n?item:'',ours?'':pay].filter(Boolean).join(' · '),channel:ours?pay:wx?'微信':'支付宝',method:ours?'':pay,account:get(/^账户$/),to:get(/^转入账户$/),cat:get(/^分类$/),subcat:get(/^子分类$/),tags:get(/^标签$/),orig:get(/^原币金额/),currency:get(/^原币$/),src:'账单',skip,uncertain}))
+ result.push(candidate({t,timeUnknown:ours&&!rawTime.includes(':'),n:n||item,amt:cents(raw),kind,ref:get(refund?/退款单号|交易单号|交易订单号/:/交易单号|交易订单号|交易号/),note:[note,item!==n?item:''].filter(Boolean).join(' · '),channel:ours?pay:wx?'微信':'支付宝',method:ours?'':pay,...(ours?{account:get(/^账户$/),payMethod:methodLabel(get(/^实际付款方式$/))}:{}),to:get(/^转入账户$/),cat:get(/^分类$/),subcat:get(/^子分类$/),tags:get(/^标签$/),orig:get(/^原币金额/),currency:get(/^原币$/),src:'账单',skip,uncertain}))
  const entry=result[result.length-1]
  if(!ours&&entry.kind==='out'&&t&&!skip){
   const clock=/\d{1,2}:\d{2}/.test(rawTime)||/^\d{5}\.\d+$/.test(rawTime)

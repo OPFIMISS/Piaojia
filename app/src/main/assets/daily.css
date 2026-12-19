@@ -24,6 +24,21 @@
 .access-check,.access-check span,.access-check button,.upgrade-status,.upgrade-status button{display:flex;align-items:center;gap:6px}
 .access-check{justify-content:space-between;color:var(--muted);font-size:12px;margin:0 4px 9px}
 .access-check button{height:38px;font-size:13px;color:var(--accent)}
+.service-check{padding:0 14px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);margin:4px 0 14px}
+.service-line{width:100%;display:flex;gap:9px;align-items:center;text-align:left;padding:13px 0;font-size:14px}
+.service-line>svg{flex:none;color:var(--muted)}
+.service-line>svg:first-child{color:var(--accent)}
+.service-line>span{flex:1;display:grid;gap:3px;min-width:0}
+.service-line small{font-size:11px;line-height:1.5;color:var(--muted)}
+.service-line strong{font-size:12px;font-weight:550;text-align:right;color:var(--muted);max-width:44%}
+.service-line strong[data-state=connected]{color:var(--good)}
+.service-line strong:is([data-state=off],[data-state=disconnected],[data-state=unknown]){color:var(--warn)}
+.service-line strong:is([data-state=connecting],[data-state=checking]){color:var(--accent)}
+.service-line+.service-line,.service-check .access-check{border-top:1px dashed var(--line)}
+.service-check .access-check{margin:0;min-height:44px}
+.service-check .access-check button{min-height:44px}
+[data-skin=sketch] .service-check{border:1.4px solid var(--edge);border-radius:13px 18px 11px 16px}
+@media(max-width:355px){.service-line{gap:6px}.service-line small{font-size:10px}.service-line strong{max-width:40%}}
 .upgrade-status{background:var(--tint);border:1px solid var(--line);border-radius:14px;padding:0 5px 0 12px;margin:4px 0 14px}
 .upgrade-status button:first-child{flex:1;font-size:13px;gap:9px;padding:11px 0}
 .upgrade-status span{flex:1}.upgrade-status small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
@@ -60,7 +75,7 @@
 .night .sample-express{background-image:url(midnight.webp)}
 .access-repair{padding:12px 14px;margin:9px 0;background:var(--tint);border-radius:16px}
 .access-repair .hint{margin:0 0 8px;color:var(--text)}
-.access-repair>div:last-child{display:flex;gap:8px}.access-repair .soft{font-size:13px;min-height:40px;padding:8px 11px}
+.access-repair>div:last-child{display:flex;gap:6px;flex-wrap:wrap}.access-repair :is(.soft,.text){font-size:13px;min-height:40px;padding:8px 10px}
 .payee-footer{width:100%;min-width:0}
 .foot:has(.payee-footer){flex:none}
 .payee-actions,.payee-head,.payee-head>span,.payee-option,.payee-discard{display:flex;align-items:center;gap:10px}

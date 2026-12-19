@@ -15,9 +15,10 @@ function refresh(){
   else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune()
   else if(activeSheet==='dayReceipt')dayReceipt(focusDay)
   else if(activeSheet==='capture')refreshCapture()
+  else if(activeSheet==='permit')refreshPermit()
   else if(activeSheet==='recognitionLog')refreshLog()
   else if(activeSheet==='account')refreshAccount()
-  else if(activeSheet==='unassigned')assignmentList()
+  else if(activeSheet==='unassigned'||activeSheet==='cardReview')assignmentList(activeSheet==='cardReview')
   else if(activeSheet==='assignAccount')form('funding')?.onchange?.()
   else if(oldDetail){
    const current=findRow(detailId)
@@ -98,13 +99,13 @@ function action(a,v,b){
  case 'saveBill':saveBill();break
  case 'chooseLogo':chosenLogo=v;b.closest('details').outerHTML=logoPicker();break
  case 'hide':setCfg({hide:!cfg.hide});break
- case 'unassigned':assignmentList();break
+ case 'unassigned':case 'cardReview':assignmentList(a==='cardReview');break
  case 'assignAccount':assignAccount(v);break
  case 'confirmAccount':confirmAccount();break
  case 'returnAccount':returnAccount();break
  case 'account':account(v);break
  case 'saveAccount':saveAccount(+v);break
- case 'removeAccount':{let a=cfg.accounts[+v];if(data.some(r=>r.account===a.n||r.to===a.n)||cfg.subs.some(s=>s.account===a.n))return toast('账户仍有关联账单，暂时无法移除');if(cfg.accounts.length<2)return toast('至少保留一个账户');if(setCfg({accounts:cfg.accounts.filter(x=>x.n!==a.n),wxAccount:cfg.wxAccount===a.n?'未知账户':cfg.wxAccount,aliAccount:cfg.aliAccount===a.n?'未知账户':cfg.aliAccount}))closePanel();break}
+ case 'removeAccount':{let a=cfg.accounts[+v];if(data.some(r=>r.account===a.n||r.to===a.n)||cfg.subs.some(s=>s.account===a.n))return toast('账户仍有关联账单，暂时无法移除');if(cfg.accounts.length<2)return toast('至少保留一个账户');if(setCfg({accounts:cfg.accounts.filter(x=>x.n!==a.n),wxAccount:channelAccount('微信')===a?'':cfg.wxAccount,aliAccount:channelAccount('支付宝')===a?'':cfg.aliAccount}))closePanel();break}
  case 'budget':budget();break
  case 'saveBudget':{let limits={};cats().forEach((k,i)=>{let n=cents(val('b'+i));if(n>0)limits[k]=n});if(setCfg({limits,budget:Math.max(0,cents(val('budget'))),alerts:on('alerts'),carry:on('carry')}))closePanel();break}
  case 'planTemplates':planTemplates(b);break

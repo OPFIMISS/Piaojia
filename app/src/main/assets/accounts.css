@@ -16,3 +16,9 @@
 #unassigned-list .stub-left .copy{min-width:0}
 #unassigned-list .stub-left small{white-space:normal;overflow-wrap:anywhere}
 .panel .switch small{overflow-wrap:anywhere}
+#route-example{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:0 14px;margin:10px 0}
+.route-line{display:flex;align-items:center;gap:12px;padding:13px 0;font-size:14px}
+.route-line+.route-line{border-top:1px dashed var(--line)}
+.route-line>span:last-child{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.route-line small{font-size:13px;color:var(--muted)}
+[data-skin=sketch] #route-example{border:1.4px solid var(--edge);border-radius:13px 18px 11px 16px}

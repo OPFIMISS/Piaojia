@@ -26,7 +26,7 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
   }).map((v,i)=>!i?v:[v[0],...v.slice(2)])),[['冬月十一','庚子月 丁卯日'],['冬月十四','冬至'],['冬月廿四','元旦'],['腊月廿九','除夕'],['正月初一','春节'],['闰六月初一']])
   await tap('[data-a=account][data-v="1"]')
   await p.locator('[name=balance]').fill('20')
-  await p.evaluate(()=>form('aliAccount').click())
+  assert.equal(await p.evaluate(()=>on('aliAccount')),true)
   await shot('account')
   await tap('[data-a=saveAccount]')
   assert.deepEqual(await p.evaluate(()=>[balance(accountByName('支付宝')),cfg.aliAccount]),[2000,'支付宝'])
@@ -37,13 +37,13 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
     r.id=id;commit([r]);return amounts()
    }
    account('1')
-   const now=Date.now(),results=[add('debit','',now)]
+   const now=Date.now(),results=[add('debit','银行卡',now)]
    refresh()
    if(val('balance')!=='18.00')throw new Error('账户详情未刷新')
    closePanel()
    results.push(add('bank','招商银行储蓄卡(1234)',now+1),
-    add('past','余额',now-900000),add('other','余额宝',now+2),
-    add('refund','余额',now+3,{kind:'refund',amt:50}))
+    add('past','余额',now-900000),add('other','余额宝',now+2,{channel:''}),
+    add('refund','银行卡',now+3,{kind:'refund',amt:50}))
    commit([{...findRow('debit'),id:'review',state:'review'},
     {...findRow('debit'),id:'move',kind:'move',to:'银行卡',amt:100},
     {...findRow('debit'),id:'oldUnknown',t:now-455000,account:unknownAccount}])
@@ -51,7 +51,18 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
    currentId='debit';draw()
    return results
   })
-  assert.deepEqual(balances,[[1800,0],[1800,-200],[1800,-200],[1800,-200],[1850,-200],[1750,-100]])
+  assert.deepEqual(balances,[[1800,0],[1600,0],[1600,0],[1600,0],[1650,0],[1550,100]])
+  assert.deepEqual(await p.evaluate(()=>[
+   resolveFunding('微信','out','银行卡').account,resolveFunding('支付宝','out','余额宝').account,
+   resolveFunding('支付宝','out','').account,resolveFunding('银行卡','out','银行卡').account,
+   sheetRows([['交易时间','收/支','交易对方','金额','收/付款方式','交易状态'],['2026-12-19 16:02:00','支出','校园供水','2.00','招商银行储蓄卡(1234)','交易成功']])[0].account,
+   findRow('bank').payMethod,JSON.stringify(findRow('bank')).includes('1234')
+  ]),['微信','支付宝','支付宝','银行卡','支付宝','银行卡',false])
+  assert.deepEqual(await p.evaluate(()=>{
+   const [row]=sheetRows([['交易时间','交易对方','金额','收/支','支付方式','账户','转入账户','交易状态','实际付款方式'],
+    ['2026-12-19 16:02:00','饮水机','2.00','支出','支付宝','现金','','成功','银行卡']])
+   return [row.channel,row.account,row.payMethod]
+  }),['支付宝','现金','银行卡'])
   await p.evaluate(()=>{$('#toast').className=''})
   await shot('home')
   await tap('.lunar-line')
@@ -75,8 +86,10 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
   await p.evaluate(()=>{form('funding').value='银行卡';syncPickers();form('funding').onchange()})
   await shot('binding')
   await tap('[data-a=confirmAccount]')
-  assert.deepEqual(await p.evaluate(()=>[balance(accountByName('银行卡')),unassigned().length,findRow('other').accountChosen,findRow('other').manual||false,data.length]),[-300,1,true,false,9])
-  await p.evaluate(()=>{closePanel();action('accountMap','wallet');action('saveMap')})
+  assert.deepEqual(await p.evaluate(()=>[balance(accountByName('银行卡')),unassigned().length,findRow('other').accountChosen,findRow('other').manual||false,data.length]),[-100,1,true,false,9])
+  await p.evaluate(()=>{closePanel();action('accountMap','wallet')})
+  await shot('route')
+  await p.evaluate(()=>action('saveMap'))
   assert.equal(await p.evaluate(()=>activeSheet),'')
   await p.evaluate(()=>{edit({});form('channel').value='支付宝';form('channel').onchange()})
   assert.equal(await p.evaluate(()=>val('account')),'支付宝')
@@ -84,6 +97,23 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
   assert.equal(await p.evaluate(()=>val('account')),'银行卡')
   await p.evaluate(()=>{closePanel();setCfg({hide:true});detail('bank')})
   assert.ok(!(await p.locator('.receipt-detail').innerText()).includes('2.00'))
+  assert.ok((await p.locator('.receipt-detail').innerText()).includes('支付宝 · 绑定银行卡'))
+  await p.evaluate(()=>{
+   closePanel();setCfg({hide:false})
+   const card={...findRow('bank'),id:'water',n:'校园供水',account:'银行卡',accountSource:'method',src:'通知'}
+   commit([card,{...card,id:'chosen',accountChosen:true}]);draw()
+  })
+  await tap('[data-a=cardReview]')
+  assert.equal(await p.locator('#unassigned-list .bill').count(),1)
+  await tap('[data-a=assignAccount][data-v=water]')
+  assert.deepEqual(await p.evaluate(()=>[val('funding'),findRow('water').account,$$('.binding-effect').length]),['支付宝','银行卡',2])
+  await shot('review')
+  await tap('[data-a=confirmAccount]')
+  assert.deepEqual(await p.evaluate(()=>[findRow('water').account,findRow('chosen').account,balance(accountByName('支付宝')),balance(accountByName('银行卡')),data.length]),['支付宝','银行卡',1350,-300,11])
+  assert.deepEqual(await p.evaluate(()=>{
+   closePanel();accountMapping(true);form('aliAccount').value='';action('saveMap')
+   return [resolveFunding('支付宝','out','银行卡').account,findRow('bank').account,resolveFunding('支付宝','out','').account]
+  }),['银行卡','支付宝','未知账户'])
   await p.evaluate(()=>{closePanel();setCfg({hide:false});jump(0);currentId='debit'})
   for(const width of [375,320]){
    await p.setViewportSize({width,height:780})
@@ -99,6 +129,6 @@ const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core')
    }
   }
   assert.deepEqual(errors,[])
-  console.log('4.0 日历、猪猪、六主题标题、余额校准、自动扣款、退款、互转与原账分配通过')
+  console.log('4.1 渠道扣款、绑卡原账核对、导入、校准、退款、互转和六主题通过')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
