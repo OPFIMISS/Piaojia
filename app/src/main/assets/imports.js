@@ -367,6 +367,7 @@ function savePayee(){
  if(!target||!name)return toast('请选择原账并填写商户名称')
  if(noMerchant({...target,n:name}))return toast('请填写具体商户名称')
  const resume=changed=>{
+  if(returnToDayAfterPayee())return
   if(!state.fromPreview){clearScans();closePanel();return}
   merchantPick=null
   if(changed)incoming.splice(state.source,1)
@@ -438,7 +439,7 @@ function importAction(a,v,b){
  case 'newImport':merchantPick=null;preview();break
  case 'matchIncoming':if(!offerMerchant(+v,true)){checkIncoming();preview();toast('原账已变更，请重新核对')}break
  case 'selectPayee':selectPayee(v);break
- case 'discardPayee':if(merchantPick?.fromPreview){merchantPick=null;preview()}else{clearScans();closePanel()}break
+ case 'discardPayee':if(returnToDayAfterPayee())break;if(merchantPick?.fromPreview){merchantPick=null;preview()}else{clearScans();closePanel()}break
  case 'keepPayee':$('.payee-discard',layer).hidden=true;break
  case 'savePayee':savePayee();break
  case 'scanToday':scanDates(today());break

@@ -25,7 +25,8 @@ body[data-skin=express]:after{opacity:0}
 .seascape .actions [data-a=add]{background:#fff;color:#1f5687;border-color:transparent}
 .seascape .lot-stamp>span{font:400 22px var(--brush-type);color:white;transform:none;background:none;border:0;box-shadow:none}
 .seascape .lot-stamp.drawn>span{color:#ffea99}
-.journey{position:relative;padding:0 16px;margin-top:-32px}
+.journey,.journey-body{position:relative;padding:0 16px}
+.journey{margin-top:-32px}
 .pass-deck{position:relative;isolation:isolate;touch-action:pan-y;filter:drop-shadow(0 7px 8px #1537571c)}
 .pass-back,.pass-back:after{position:absolute;content:"";inset:8px 9px -7px;z-index:-1;border-radius:20px;background:var(--track);border:1px solid var(--edge);transform:rotate(-1.55deg)}
 .pass-back:after{inset:-6px -4px 4px 4px;transform:rotate(2.8deg);background:var(--card)}

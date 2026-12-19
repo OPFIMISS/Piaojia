@@ -1,11 +1,14 @@
 function panel(id,title,html,foot='',tall=false,right='',back=''){
+ const same=activeSheet===id
+ resetPageMotion()
  closeDrawer(false)
  if(activeSheet==='ai'&&id!=='ai'){maskProvider(true);providerRequest='';if(native)bridge('shield',{visible:false})}activeSheet=id
  layer.innerHTML='<div class="scrim" '+act('close')+'></div><section class="panel '+(tall?'tall':'')+'" role="dialog" aria-modal="true" aria-label="'+h(title)+'"><div class="panel-top">'+btn(back||'close',back?'chevron-left':'x',back?'返回':'关闭','','round')+'<h2>'+h(title)+'</h2>'+(right||'<div style="width:35px"></div>')+'</div><div class="card-scroll">'+html+'</div>'+(foot?'<div class="foot">'+foot+'</div>':'')+'</section>'
  syncPickers()
- let start;$('.panel-top').onpointerdown=e=>{start=e.clientY};$('.panel-top').onpointerup=e=>{if(start&&e.clientY-start>68)closePanel();start=0}
+ if(same)for(const el of layer.children)el.classList.add('steady')
+ bindPanelDrag($('.panel',layer))
 }
-function closePanel(){if(closeDrawer()||guardPayee())return;if(activeSheet==='reconcile'){leaveMatches();return}if(['preview','scanDates','fillMerchant','matchMerchant'].includes(activeSheet)||activeSheet==='edit'&&editIndex>=0){clearScans()}if(activeSheet==='ai'){maskProvider(true);providerRequest='';if(native)bridge('shield',{visible:false})}if(activeSheet==='sync'&&native)bridge('syncStop');activeSheet='';layer.innerHTML='';pendingAction='';editing=null;draftKey='';draw()}
+function closePanel(){if(closeDrawer()||guardPayee()||returnToDayAfterPayee())return;if(activeSheet==='reconcile'){leaveMatches();return}if(['preview','scanDates','fillMerchant','matchMerchant'].includes(activeSheet)||activeSheet==='edit'&&editIndex>=0){clearScans()}if(activeSheet==='ai'){maskProvider(true);providerRequest='';if(native)bridge('shield',{visible:false})}if(activeSheet==='sync'&&native)bridge('syncStop');activeSheet='';layer.innerHTML='';pendingAction='';editing=null;draftKey='';draw()}
 const field=(name,title,value='',type='text',placeholder='',attrs='')=>'<label class="field">'+(title?'<span>'+h(title)+'</span>':'')+'<input type="'+type+'" name="'+name+'" value="'+h(value??'')+'" placeholder="'+h(placeholder)+'" autocomplete="off" '+attrs+'></label>'
 const num=(name,title,n,ph='0.00')=>field(name,title,n==null||n===''?'':(n/100).toFixed(2),'text',ph,'inputmode="decimal" maxlength="14"')
 const pick=(name,title,opts,value)=>'<div class="field pick-field"><span>'+h(title)+'</span><select hidden tabindex="-1" aria-hidden="true" name="'+h(name)+'">'+(Array.isArray(opts)?opts.map(k=>[k,k]):Object.entries(opts)).map(([k,v])=>'<option value="'+h(k)+'" '+(String(k)===String(value)?'selected':'')+'>'+h(v)+'</option>').join('')+'</select><button type="button" class="picker" aria-haspopup="dialog" aria-expanded="false" '+act('pickOption',name)+'><b></b>'+icon('chevron-down',17)+'</button></div>'
@@ -39,7 +42,7 @@ function catGrid(){
 function edit(r={},idx=-1){
  editing={...r};editIndex=idx;formKind=r.kind||'out';formCat=r.cat||'';formSub=r.subcat||'';chosenLogo=logoId(r.logo)||''
  let time=r.t||Date.now(),dateMissing=r.scan?.issues?.includes('日期'),timeMissing=r.timeUnknown||r.scan&&!r.scan.hasClock
- panel('edit',idx>=0?'核对导入':r.id?'编辑账单':r.planId?'登记实付':'记一笔',(r.scan?.key&&native?'<div class="scan-evidence" id="scanEvidence"></div>':'')+(r.planId&&!r.id?'<div class="link-due">'+hint(r.planDue+' · '+r.n)+cap('linkPlan','关联已有支出','','text')+'</div>':'<div id="kinds">'+seg('kind',kinds,formKind)+'</div>')+'<div class="money-field"><span>¥</span><input autocomplete="off" name="amt" inputmode="decimal" placeholder="0.00" maxlength="14" value="'+(r.amt?(r.amt/100).toFixed(2):'')+'">'+btn('clearAmount','x','清空金额')+'</div>'+currencyFields(r)+field('n','',noMerchant(r)||r.n==='未识别商户'?'':r.n,'text',noMerchant(r)?'补充商户名称':'商户或名称','maxlength="80"')+'<div id="categories">'+catGrid()+'</div>'+pair(field('date',dateMissing?'日期 · 待补':'日期',dateMissing?'':day(time),'date'),field('time',timeMissing?'时间 · 可选':'时间',timeMissing?'':clock(time),'time'))+pair(pick('account','账户',['未知账户',...cfg.accounts.map(a=>a.n)],r.account||'未知账户'),pick('channel','支付渠道',['','微信','支付宝','银行卡','现金','其他'],r.channel||''))+'<div id="dest" '+(formKind==='move'?'':'hidden')+'>'+pick('to','转入账户',cfg.accounts.map(a=>a.n),r.to||cfg.accounts.find(a=>a.n!==r.account)?.n)+'</div>'+field('note','备注',r.note,'text','可选')+field('tags','标签',r.tags,'text','工作，订阅')+logoPicker()+toggle('remember','以后这样记',false,'按完整商户名称匹配，默认仅修改本次'),cap('saveBill',idx>=0?'保存修改':r.state==='review'?'确认入账':'保存'),true)
+ panel('edit',idx>=0?'核对导入':r.id?'编辑账单':r.planId?'登记实付':'记一笔',(r.scan?.key&&native?'<div class="scan-evidence" id="scanEvidence"></div>':'')+(r.planId&&!r.id?'<div class="link-due">'+hint(r.planDue+' · '+r.n)+cap('linkPlan','关联已有支出','','text')+'</div>':'<div id="kinds">'+seg('kind',kinds,formKind)+'</div>')+'<div class="money-field"><span>¥</span><input autocomplete="off" name="amt" inputmode="decimal" placeholder="0.00" maxlength="14" value="'+(r.amt?(r.amt/100).toFixed(2):'')+'">'+btn('clearAmount','x','清空金额')+'</div>'+currencyFields(r)+field('n','',noMerchant(r)||r.n==='未识别商户'?'':r.n,'text',noMerchant(r)?'补充商户名称':'商户或名称','maxlength="80"')+'<div id="categories">'+catGrid()+'</div>'+pair(field('date',dateMissing?'日期 · 待补':'日期',dateMissing?'':day(time),'date'),field('time',timeMissing?'时间 · 可选':'时间',timeMissing?'':clock(time),'time'))+pair(pick('account','账户',['未知账户',...cfg.accounts.map(a=>a.n)],r.account||'未知账户'),pick('channel','支付渠道',['','微信','支付宝','银行卡','现金','其他'],r.channel||''))+'<div id="dest" '+(formKind==='move'?'':'hidden')+'>'+pick('to','转入账户',cfg.accounts.map(a=>a.n),r.to||cfg.accounts.find(a=>a.n!==r.account)?.n)+'</div>'+field('note','备注',r.note,'text','可选')+field('tags','标签',r.tags,'text','工作，订阅')+logoPicker()+toggle('remember','以后这样记',false,'后续商户名包含这段文字时，自动使用此分类'),cap('saveBill',idx>=0?'保存修改':r.state==='review'?'确认入账':'保存'),true)
  bindCurrency()
  if(noMerchant(r))form('n').closest('.field').insertAdjacentHTML('afterend',row('quickMerchant','store','快速补商户','选择或填写',r.id)+row('fillPhoto','scan-text','从截图补商户','只更新这笔',r.id))
  if(idx>=0&&r.scan?.key&&native)requestEvidence(r.scan)
@@ -50,7 +53,7 @@ function edit(r={},idx=-1){
    form('n').closest('.field').insertAdjacentHTML('afterend','<div class="inline merchant-alts">'+names.map(n=>cap('scanChoice',n,n,'pill')).join('')+'</div>')
   }
  }
- if(!r.amt&&idx<0)setTimeout(()=>form('amt')?.focus(),180)
+ if(!r.amt&&idx<0){const input=form('amt');setTimeout(()=>{if(input.isConnected)input.focus()},motionEnabled()?150:0)}
  form('n').addEventListener('blur',()=>{if(!formCat||formCat==='未分类'){formCat=autoCat(val('n'),formKind);$('#categories').innerHTML=catGrid()}})
 }
 function saveBill(){
@@ -72,13 +75,19 @@ function saveBill(){
  let remember=on('remember')&&!!n&&!['微信支付','支付宝支付','微信收款','支付宝收款','个人收款码','微信转账','支付宝转账','__proto__'].includes(n)
  if(remember)cfg.rules[n]={cat,kind:r.kind,match:'contains'}
  if(!commit([r],remember))return
- currentId=r.id;selected=day(r.t);closePanel();page.scrollTop=0
- if(motionEnabled()&&tab===0){
+ const returnDay=$('.panel-top [data-a=dayReceipt]',layer)&&day(r.t)<=today()
+ if(returnDay){
+  editing=null
+  dayReceipt(day(r.t))
+ }else{
+  currentId=r.id;selected=day(r.t);closePanel();page.scrollTop=0
+ }
+ if(!returnDay&&motionEnabled()&&tab===0){
   if(cfg.skin==='jade')jadeTurn(1)
   if(cfg.skin==='silk')silkTurn(1)
-  if(cfg.skin==='express')expressTurn(1)
+  if(cfg.skin==='express'||cfg.skin==='sketch')expressTurn(1)
   $('.front')?.animate([{transform:'translateY(-45px) rotate(-8deg) scale(.85)',opacity:.25},{transform:'translateY(5px) rotate(1deg) scale(1.025)',offset:.72},{transform:'none'}],{duration:500,easing:'cubic-bezier(.16,.74,.29,1)'})
-  $('.pet')?.classList.add('bounce')
+  hopPet($('.pet',page))
  }
  let spent=sum(rowsFor(month(r.t)),spend),max=limitOf(month(r.t)),categorySpent=sum(rowsFor(month(r.t)).filter(a=>a.cat===cat),spend)
  let note=cfg.alerts&&r.kind==='out'&&((max&&spent>max)||cfg.limits[cat]&&categorySpent>cfg.limits[cat])?'已记账，本月预算已超出':remember?'已记账并保存规则':'已记入票夹'

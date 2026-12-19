@@ -54,16 +54,25 @@ function quickNames(target){
  }
  return result
 }
+function returnToDayAfterPayee(){
+ if(activeSheet!=='fillMerchant'||!merchantPick?.fromDay)return false
+ const key=merchantPick.fromDay
+ merchantPick=null
+ dayReceipt(key)
+ return true
+}
 function quickMerchant(id){
  const target=findRow(id)
  if(!target||!noMerchant(target))return toast('这笔账已变更')
  const names=quickNames(target)
- merchantPick={mode:'quick',index:-1,items:names,target:{...target}}
+ const fromDay=activeSheet==='dayReceipt'?focusDay:''
+ if(fromDay&&day(target.t)!==fromDay)return dayReceipt(fromDay)
+ merchantPick={mode:'quick',index:-1,items:names,target:{...target},fromDay}
  const options=names.map((r,i)=>merchantChoice(i,r.n,r.reason,r,false)).join('')
  const header='<div class="payee-head"><span>'+icon('receipt-text',21)+h(target.channel)+' · '+h(day(target.t))+' '+h(billTime(target))+'</span><b>'+cash(target.amt)+'</b></div>'
  panel('fillMerchant','补充商户',header+field('payeeName','商户名称','','text','输入商户名称','maxlength="80"')+
   (options?section('选择候选后核对')+'<div class="rows" role="radiogroup">'+options+'</div>':'')+
-  hint('只补这笔，保留原时间、金额和已选分类。'),payeeFooter())
+  hint('只补这笔，保留原时间、金额和已选分类。'),payeeFooter(),false,'',fromDay?'close':'')
  const save=$('[data-a=savePayee]',layer)
  save.disabled=true
  form('payeeName').oninput=()=>{
@@ -279,9 +288,10 @@ function merchantAction(a,v){
  case 'showShop':showShop();break
  case 'repeatShop':{
   const r=findRow(v)
-  if(!r||r.kind!=='out'||r.state==='review')return toast('原账已变更')
-  const {n,cat,subcat,amt,account,channel,logo}=r
-  edit({n,cat,subcat,amt,account,channel,logo,currency:'CNY',kind:'out',src:'手记'})
+  if(!r||r.kind!=='out'||r.state==='review'||r.future||r.deleted||!merchantName(r))return toast('原账已变更')
+  const {n,amt,account,channel,logo,currency,orig}=r
+  const cat=merchantRule(n,'out')?.cat||r.cat
+  edit({n,cat,subcat:cat===r.cat?r.subcat:'',amt,account,channel,logo,currency:currency||'CNY',orig,kind:'out',src:'手记'})
   break
  }
  default:return false

@@ -7,7 +7,7 @@ const p=await b.newPage({viewport:{width:1080,height:860},locale:'zh-CN'})
 const errors=[]
 p.on('pageerror',err=>errors.push(err.message))
 await p.clock.setFixedTime(new Date(2027,0,3,12,0))
-await p.goto(pathToFileURL(path.resolve('交付/票夹-3.9.0-交互预览.html')).href)
+await p.goto(pathToFileURL(path.resolve('交付/票夹-3.9.1-交互预览.html')).href)
 await p.waitForTimeout(480)
 console.log(await p.evaluate(()=>[document.querySelector('.sketch-card')?.innerText,document.querySelectorAll('.bill').length]))
 const periods=await p.evaluate(()=>{

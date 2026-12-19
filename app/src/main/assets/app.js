@@ -6,11 +6,15 @@ function route(s){
 }
 function refresh(){
  if(!booted)return
- try{load();if(drawer)return;if(!activeSheet)draw();else if(activeSheet==='dailyPig'&&$('.pig-desk')?.dataset.date!==today())dailyPig();else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune();else if(activeSheet==='capture')refreshCapture();else if(activeSheet==='recognitionLog')refreshLog();else if(activeSheet==='detail'&&detailId&&findRow(detailId)&&!noMerchant(findRow(detailId))&&$('[data-a=fillPhoto]',layer))detail(detailId);else if(activeSheet==='feedback'){const f=val('feedback'),s=val('seconds');feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()}else if(activeSheet==='review')search('review');else if(activeSheet==='backup')backup()}catch{}
+ try{load();if(drawer)return;if(!activeSheet)draw();else if(activeSheet==='dailyPig'&&$('.pig-desk')?.dataset.date!==today())dailyPig();else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune();else if(activeSheet==='dayReceipt')dayReceipt(focusDay);else if(activeSheet==='capture')refreshCapture();else if(activeSheet==='recognitionLog')refreshLog();else if(activeSheet==='detail'&&detailId&&findRow(detailId)&&!noMerchant(findRow(detailId))&&$('[data-a=fillPhoto]',layer)){
+  const back=$('.panel-top [data-a=dayReceipt]',layer)
+  detail(detailId)
+  if(back)dayReturnButton(back.dataset.v,back.dataset.scroll)
+ }else if(activeSheet==='feedback'){const f=val('feedback'),s=val('seconds');feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()}else if(activeSheet==='review')search('review');else if(activeSheet==='backup')backup()}catch{}
 }
 function jump(i){
- if(i!==tab){if(i===1){selected=today();viewYear=false}tab=i;draw(true);let el=$('.rail .on svg');if(motionEnabled())el?.animate([{transform:'scale(.8)'},{transform:'scale(1.12)'},{transform:'none'}],{duration:350})}
- else page.scrollTo({top:0,behavior:cfg.motion?'smooth':'auto'})
+ if(i!==tab){if(i===1){selected=today();viewYear=false}tab=i;draw(true);let el=$('.rail .on svg',bar);if(motionEnabled())el?.animate([{transform:'scale(.8)'},{transform:'scale(1.12)'},{transform:'none'}],{duration:350})}
+ else scrollPage(0)
 }
 function ask(title,text,cb,yes='确定'){
  let old=activeSheet;modalContext={cb,old}
@@ -23,8 +27,8 @@ function action(a,v,b){
  case 'logoDrawer':logoDrawer(b);break
  case 'yes':modalContext.cb();break
  case 'tab':jump(+v);break
- case 'expressStep':case 'jadeStep':case 'silkStep':jadeStep(+v);break
- case 'latest':currentId='';draw();page.scrollTop=0;break
+ case 'expressStep':case 'jadeStep':case 'silkStep':stepTicket(+v);break
+ case 'latest':{const stack=fanData();chooseTicket(stack.latest,1,stack);break}
  case 'fortune':fortune();break
  case 'drawLot':drawLot();break
  case 'fortuneBook':fortuneBook();break
@@ -33,10 +37,10 @@ function action(a,v,b){
  case 'dismissUpgrade':ackUpdate();draw();break
  case 'jadeDate':selected=v;viewYear=false;tab=1;draw(true);break
  case 'searchIncome':{search();form('from').value=v+'-01';form('until').value=day(new Date(+v.slice(0,4),+v.slice(5),0));form('fk').value='in';document.getElementById('filter-box').hidden=false;results();syncPickers();break}
- case 'expand':page.scrollTo({top:page.scrollTop>130?0:$('.summary').offsetTop-25,behavior:'smooth'});break
+ case 'expand':scrollPage(page.scrollTop>130?0:$('.summary',page).offsetTop-25);break
  case 'pet':playPet(b);break
  case 'marketCat':greetCat(b);break
- case 'scrub':{let arr=fanData().combined,r=arr.find(x=>day(x.t)===v);if(r)chooseTicket(r);else{selected=v;tab=1;draw(true)}break}
+ case 'scrub':{const stack=fanData(),r=stack.combined.find(x=>day(x.t)===v);if(r)chooseTicket(r,r.t<stack.r.t?-1:1,stack);else{selected=v;tab=1;draw(true)}break}
  case 'toCalendar':selected=calendarAnchor(v);viewYear=false;tab=1;draw(true);break
  case 'date':selected=v;draw();break
  case 'year':viewYear=!viewYear;draw(true);break
@@ -49,8 +53,10 @@ function action(a,v,b){
  case 'searchMonth':search(viewYear?'year':'month');break
  case 'review':search('review');break
  case 'filter':$('#filter-box').hidden=!$('#filter-box').hidden;break
- case 'add':panel('add','收进票夹','<div class="rows">'+row('edit','notebook-pen','手动记账')+row('ocr','scan-text','截图识别','支持多选、长截图')+row('files','file-spreadsheet','导入官方账单','CSV · XLSX')+row('planTemplates','calendar-clock','添加周期账单','话费 · 房租 · 订阅')+row('aiEntry','sparkles','一句话记账')+'</div>');break
- case 'addDate':edit({t:+dateOf(v)});break
+ case 'add':panel('add','收进票夹','<div class="rows">'+row('edit','notebook-pen','手动记账')+row('ocr','scan-text','截图识别','支持多选、长截图')+row('files','file-spreadsheet','导入官方账单','CSV · XLSX')+row('planTemplates','calendar-clock','添加周期账单','话费 · 房租 · 订阅')+row('aiEntry','sparkles','一句话记账')+'</div>'+repeatShortcuts(),'',false,cap('dayReceipt','今日小票','','text'));break
+ case 'dayReceipt':dayReceipt(v||today());break
+ case 'dayBill':openDayBill(v);break
+ case 'addDate':case 'dayAdd':edit({t:v===today()?Date.now():+dateOf(v)});if(a==='dayAdd')dayReturnButton(v);break
  case 'move':edit({kind:'move',account:cfg.accounts[0]?.n});break
  case 'detail':detail(v);break
  case 'edit':edit(findRow(v)||{});break
@@ -87,14 +93,21 @@ function action(a,v,b){
  }
 }
 function tap(e){
- let b=e.target.closest('[data-a]');if(!b||Date.now()<suppress)return
+ const b=e.target.closest('[data-a]')
+ if(!b||e.detail&&Date.now()<suppress)return
+ activateButton(b)
+}
+function activateButton(b){
  if(native&&(cfg.haptic||cfg.sound)&&b.dataset.a!=='close')bridge('tap',{level:cfg.haptic,sound:cfg.sound})
  try{action(b.dataset.a,b.dataset.v||'',b)}catch(err){toast(err.message||'操作失败')}
 }
 document.addEventListener('click',tap)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&activeSheet)window.back()})
 document.addEventListener('change',e=>{let el=e.target;if(el.dataset.save){setCfg({[el.name]:el.type==='checkbox'?el.checked:el.value});if(el.name==='private')theme()}})
-window.back=()=>{if(closeDrawer())return;if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='detail'&&$('.panel-top [data-a=showShop]',layer)){showShop();return}if(activeSheet==='shopDetail'){merchantAction('shopReturn');return}if(activeSheet==='pigBook'||activeSheet==='seePigGuest'){dailyPig();return}if(activeSheet==='readEnding'){action(document.querySelector('#layer .panel-top [data-a=returnEnding]')?'returnEnding':'dailyPig');return}if(activeSheet==='viewPig'){pigBook();return}if(activeSheet==='pigTickets'){backToPig();return}if(activeSheet==='missing'){capture();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='clearLog'){recognitionLog();return}if(activeSheet==='recognitionLog'){returnFromLog();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='accountMap'||activeSheet==='power'||activeSheet==='bankAlerts'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
+window.back=()=>{if(closeDrawer())return;
+ const toDay=$('.panel-top [data-a=dayReceipt][data-v]:not([data-v=""])',layer)
+ if(toDay){dayReceipt(toDay.dataset.v);return}
+ if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='detail'&&$('.panel-top [data-a=showShop]',layer)){showShop();return}if(activeSheet==='shopDetail'){merchantAction('shopReturn');return}if(activeSheet==='pigBook'||activeSheet==='seePigGuest'){dailyPig();return}if(activeSheet==='readEnding'){action(document.querySelector('#layer .panel-top [data-a=returnEnding]')?'returnEnding':'dailyPig');return}if(activeSheet==='viewPig'){pigBook();return}if(activeSheet==='pigTickets'){backToPig();return}if(activeSheet==='missing'){capture();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='clearLog'){recognitionLog();return}if(activeSheet==='recognitionLog'){returnFromLog();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='accountMap'||activeSheet==='power'||activeSheet==='bankAlerts'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
 window.receive=(event,d)=>{
  try{
  if(event==='start')working(d.title)
@@ -125,7 +138,7 @@ window.receive=(event,d)=>{
 function working(title){panel('working',title,'<div class="barloader"><i></i></div><div class="hint" id="progress">正在处理…</div>')}
 function boot(){
  try{
-  load();booted=true;draw()
+  load();booted=true;bindPageMotion();draw()
   if(native){let r=bridge('ready');route(r.route)}
  }catch(e){
   page.innerHTML='<div class="plain" style="padding-top:100px"><h2>票夹</h2><p>暂时无法打开账本，请重新加载。</p><button class="solid" id="retry">重新加载</button></div>'

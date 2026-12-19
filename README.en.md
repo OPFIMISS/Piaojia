@@ -42,6 +42,8 @@ For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separ
 
 ## Features
 
+In [3.9.1](docs/releases/3.9.1.md), pull down at the top of the overview to see today’s net spending and entry count. Hold the slime or tap **＋ → 今日小票** for a daily receipt. Swipe between days, fill in missing merchants or add an entry for that day. The **＋** menu can draft a new expense from frequent merchants in the past 30 days. It is recorded only when you save.
+
 - Review screenshots, long images, CSV and XLSX statements before import. PP-OCRv4 reads text and PP-OCRv6 Small checks uncertain results.
 - The overview shows the last seven calendar days of posted entries. The calendar shows 14 days ending today or on a selected past date, including across month and year boundaries.
 - Rank merchants by payment count or net spending. Browse receipts, see linked refunds and start a new entry from a previous payment.

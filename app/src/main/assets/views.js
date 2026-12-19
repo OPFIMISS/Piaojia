@@ -9,6 +9,7 @@ function nav(){
 let renderedTab=-1
 const motionEnabled=()=>!!+cfg.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches
 function draw(moving=false){
+ resetPageMotion()
  const y=page.scrollTop,old=$('.screen',page),backwards=tab<renderedTab
  const animate=moving&&old&&motionEnabled()
  const lastBackground=animate?getComputedStyle(document.body,'::before').backgroundImage:''
@@ -25,13 +26,14 @@ function draw(moving=false){
   Object.assign(ghost.style,{left:rect.left+'px',width:rect.width+'px',height:rect.height+'px',top:rect.top+'px'})
   old.style.marginTop=-y+'px';old.getAnimations().forEach(a=>a.cancel());ghost.append(old)
   document.body.insertBefore(ghost,bar)
-  const duration=clamp(345*Number(cfg.motion),220,430),sign=backwards?-1:1
+  const duration=clamp(280*Number(cfg.motion),190,340),sign=backwards?-1:1
   const exit=ghost.animate([{opacity:1,transform:'translate3d(0,0,0)'},{opacity:0,transform:'translate3d('+(-4*sign)+'px,'+(-6*sign)+'px,0)'}],{duration:duration*.78,easing:'cubic-bezier(.4,0,.25,1)',fill:'forwards'})
   exit.onfinish=()=>ghost.remove()
   next.animate([{opacity:0,transform:'translate3d('+(7*sign)+'px,'+(10*sign)+'px,0)'},{opacity:1,transform:'translate3d(0,0,0)'}],{duration,easing:'cubic-bezier(.18,.66,.25,1)'})
  }
  page.replaceChildren(next);page.scrollTop=moving?0:y;renderedTab=tab
- if(tab===0){if(cfg.skin==='jade')bindJade();else if(cfg.skin==='silk')bindSilk();else if(cfg.skin==='express'||cfg.skin==='sketch')bindExpress();else bindFan()}
+ updateScrollHint()
+ if(tab===0)bindTickets()
  $$('.amount',next).forEach(styleMoney)
 }
 function heading(title,buttons='',sub=''){
@@ -40,17 +42,17 @@ function heading(title,buttons='',sub=''){
 }
 function miniHead(n,r='',action='',v=''){return '<div class="minihead"><h3>'+h(n)+'</h3>'+(action?'<button '+act(action,v)+'>'+h(r)+icon('chevron-right',15)+'</button>':'<span>'+h(r)+'</span>')+'</div>'}
 function empty(ic,t,b='',a=''){return '<div class="empty">'+icon(ic,33)+'<div>'+h(t)+'</div>'+(b?cap(a,b,'','text'):'')+'</div>'}
-function bill(r,grouped=false){
- let action=r.future?'subscription':'detail', desc=[!r.future&&(grouped===true||cfg.skin==='jade'&&tab===1&&day(r.t)===selected)?billTime(r):short(r.t),r.future?planLabel(r):r.cat,r.future?'':r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · ')
+function bill(r,grouped=false,open='detail'){
+ let action=r.future?'subscription':open, desc=[!r.future&&(grouped===true||cfg.skin==='jade'&&tab===1&&day(r.t)===selected)?billTime(r):short(r.t),r.future?planLabel(r):r.cat,r.future?'':r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · ')
  return '<button class="bill '+(r.future?'future':'')+'" '+act(action,r.future?r.sub:r.id)+'><div class="stub-left">'+logo(r,41)+'<div class="copy"><strong>'+h(noMerchant(r)?'商户待补充':r.n)+'</strong><small>'+h(desc)+'</small></div></div><div class="stub-right '+(r.kind==='in'||r.kind==='refund'?'income':'')+'"><strong>'+h(r.future?planPrice(r):(['in','refund'].includes(r.kind)?'+':'')+cash(r.amt))+'</strong>'+(r.state==='review'?'<small class="warn">待确认</small>':r.future?'<small>待付</small>':r.orig?'<small>'+h(cfg.hide?'••••':r.currency+' '+r.orig)+'</small>':r.kind!=='out'?'<small>'+h(kinds[r.kind])+'</small>':'')+'</div></button>'
 }
 function list(rows){return rows.map(row=>bill(row)).join('')}
 function historyDays(count,end=today()){
- const start=day(offset(dateOf(end),1-count)),groups=new Map()
+ const until=dateOf(end).setHours(24,0,0,0),start=+offset(until,-count),groups=new Map()
  for(const row of data){
-  if(row.state==='review'||row.future||row.deleted)continue
+  if(row.t<start)break
+  if(row.t>=until||row.state==='review'||row.future||row.deleted)continue
   const key=day(row.t)
-  if(key<start||key>end)continue
   if(!groups.has(key))groups.set(key,[])
   groups.get(key).push(row)
  }
@@ -65,8 +67,8 @@ function historyList(count,end=today(),includeEmpty=false){
   const rows=groups.get(key),date=dateOf(key)
   const label=key===today()?'今天':key===day(offset(Date.now(),-1))?'昨天':week(date)
   const out=sum(rows,spend),inc=sum(rows,earned)
-  const summary=[out?'支出 '+cash(out):'',inc?'收入 '+cash(inc):''].filter(Boolean).join(' · ')||rows.length+' 笔'
-  return '<section class="history-day" data-day="'+key+'"><div class="history-head"><b>'+short(date)+' '+label+'</b><span>'+h(summary)+'</span></div>'+(rows.length?rows.map(row=>bill(row,true)).join(''):cap('addDate','＋ 记一笔',key,'soft wide'))+'</section>'
+  const summary=[out?'净支出 '+cash(out):'',inc?'收入 '+cash(inc):''].filter(Boolean).join(' · ')||rows.length+' 笔'
+  return '<section class="history-day" data-day="'+key+'"><button class="history-head" '+act('dayReceipt',key)+' aria-label="'+short(date)+' '+label+'，'+h(summary)+'，查看当日小票"><b>'+short(date)+' '+label+'</b><span>'+h(summary)+'</span>'+icon('chevron-right',14)+'</button>'+(rows.length?rows.map(row=>bill(row,true)).join(''):cap('addDate','＋ 记一笔',key,'soft wide'))+'</section>'
  }).join('')+'</div>'
 }
 function meter(used,limit){
@@ -74,14 +76,31 @@ function meter(used,limit){
  let left=limit-used
  return '<button class="meter '+(left<0?'excess':'')+'" '+act('budget')+'><i style="width:'+clamp(100*used/limit,0,100)+'%"></i><div><small>已用</small><strong>'+cash(used)+'</strong></div><div><small>'+(left<0?'超出':'剩余')+'</small><strong>'+cash(Math.abs(left))+'</strong></div></button>'
 }
+function accountAmount(a){const value=balance(a);return amount(value,value<0?'−':'')}
 function accounts(all=false){
- return '<div class="account-grid">'+(all?cfg.accounts:cfg.accounts.slice(0,2)).map((a,i)=>'<button class="account c'+i%5+'" '+act('account',i)+'><div>'+(i<2&&/^(微信|支付宝)$/.test(a.n)?logo({n:a.n},24):icon(a.n==='现金'?'banknote':'credit-card',21))+'<span>'+h(a.n)+'</span></div>'+amount(balance(a),balance(a)<0?'−':'')+'</button>').join('')+'</div>'
+ return '<div class="account-grid">'+(all?cfg.accounts:cfg.accounts.slice(0,2)).map((a,i)=>'<button class="account c'+i%5+'" '+act('account',i)+'><div>'+(i<2&&/^(微信|支付宝)$/.test(a.n)?logo({n:a.n},24):icon(a.n==='现金'?'banknote':'credit-card',21))+'<span>'+h(a.n)+'</span></div>'+accountAmount(a)+'</button>').join('')+'</div>'
 }
+// A fresh ledger snapshot or a new day invalidates the ordered ticket stack.
+let stackCache
 function fanData(){
- let paid=posted(),future=upcoming(366),combined=[...paid,...future].sort((a,b)=>a.t-b.t)
- let r=combined.find(r=>r.id===currentId)
- if(!r)r=paid[0]||future[0]
- currentId=r?.id||'';return {r,combined}
+ const key=today()
+ if(stackCache?.rows!==data||stackCache.prefs!==cfg||stackCache.day!==key){
+  const paid=posted(),future=upcoming(366)
+  const combined=[...paid,...future].sort((a,b)=>a.t-b.t)
+  stackCache={day:key,rows:data,prefs:cfg,combined,latest:paid[0]||future[0],review:data.length-paid.length}
+ }
+ const {combined,latest,review}=stackCache
+ const r=combined.find(row=>row.id===currentId)||latest
+ currentId=r?.id||''
+ return {r,combined,latest,review}
+}
+function weekMarkers(start,all){
+ const first=new Date(start).setHours(0,0,0,0),until=+offset(first,7),days=new Set()
+ for(let i=all.length-1;i>=0;i--){
+  if(all[i].t<first)break
+  if(all[i].t<until)days.add(day(all[i].t))
+ }
+ return days
 }
 function fan(r){
  const emptyCard=!r,seal=!r?'初见':r.future?'待付':r.kind==='in'?'收入':r.kind==='refund'?'已退':'已记' 
@@ -92,48 +111,58 @@ function fan(r){
 function ruler(t){
  return '<div class="ruler"><div class="marks">'+Array.from({length:13},(_,i)=>'<button '+act('scrub',day(offset(t,i-6)))+' class="'+(i===6?'here':'')+'"><i></i>'+offset(t,i-6).getDate()+'</button>').join('')+'</div><div class="needle"></div></div>'
 }
-function overview(){
- const {r,combined}=fanData(),t=r?.t||Date.now(),m=month(t),rs=rowsFor(m),out=sum(rs,spend),inc=sum(rs,earned),review=data.filter(r=>r.state==='review').length,subs=upcoming(90)
- let actions=fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','新增','','round')
- let blocks={accounts:accounts(),recent:miniHead('最近账单 · 7 天','全部','search')+historyList(7),subs:miniHead('周期账单',subs.length?subs.length+' 笔':'管理','subs')+(subs.length?list(subs.slice(0,3)):cap('planTemplates','＋ 添加周期账单','','soft wide'))}
- if(cfg.skin==='sketch')return sketchOverview(r,t,m,out,inc,review,blocks,combined,actions)
- if(cfg.skin==='express')return expressOverview(r,t,m,rs,out,inc,review,blocks,combined)
- if(cfg.skin==='silk')return silkOverview(r,t,m,rs,out,inc,review,blocks,combined)
- if(cfg.skin==='jade')return jadeOverview(r,t,m,rs,out,inc,review,blocks)
- return '<div class="home">'+heading(relative(t),actions,week(t)+'  ·  '+short(t))+'<div class="deck">'+fan(r)+ruler(t)+'</div><article class="summary"><button class="handle" '+act('expand')+' aria-label="展开月报"></button>'+pet()+'<div class="monthly"><div><button '+act('toCalendar',m)+' class="eyebrow">'+Number(m.slice(5))+'月支出 '+icon('chevron-right',13)+'</button><div>'+amount(out,out<0?'−':'')+'</div></div><div class="income-caption">'+rs.length+' 笔'+(inc?'<small>收入 '+cash(inc)+'</small>':'')+'</div></div>'+meter(out,limitOf(m))+accessBanner()+(review?'<button class="review-note" '+act('review')+'>'+icon('circle-alert',18)+'<span>'+review+' 笔待确认</span>'+icon('chevron-right',15)+'</button>':'')+(!r?'<div class="first-tools">'+cap('capture','开启自动记账','','solid')+cap('import','导入账单','','soft')+'</div>':'')+cfg.order.map(x=>blocks[x]).join('')+'</article></div>'
+function ticketTop(r,{combined,review,latest}){
+ const t=r?.t||Date.now()
+ if(cfg.skin==='jade')return jadeTop(r,t,combined,review)
+ if(cfg.skin==='silk')return silkTop(r,t,combined,review)
+ const actions=fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','新增','','round')
+ if(cfg.skin==='sketch')return sketchTop(r,t,combined,actions,latest)
+ if(cfg.skin==='express')return expressTop(r,t,combined,actions,latest)
+ return heading(relative(t),actions,week(t)+'  ·  '+short(t))+'<div class="deck">'+fan(r)+ruler(t)+'</div>'
 }
-function chooseTicket(r,dir=1){
+function overview(){
+ const stack=fanData(),{r,review}=stack,t=r?.t||Date.now(),m=month(t),rs=rowsFor(m),out=sum(rs,spend),inc=sum(rs,earned),subs=upcoming(90)
+ const top='<div class="ticket-top">'+ticketTop(r,stack)+'</div>'
+ let blocks={accounts:accounts(),recent:miniHead('最近账单 · 7 天','全部','search')+historyList(7),subs:miniHead('周期账单',subs.length?subs.length+' 笔':'管理','subs')+(subs.length?list(subs.slice(0,3)):cap('planTemplates','＋ 添加周期账单','','soft wide'))}
+ if(cfg.skin==='sketch')return sketchOverview(r,m,out,inc,review,blocks,top)
+ if(cfg.skin==='express')return expressOverview(r,m,out,inc,review,blocks,top)
+ if(cfg.skin==='silk')return silkOverview(r,m,out,inc,review,blocks,top)
+ if(cfg.skin==='jade')return jadeOverview(r,m,out,inc,review,blocks,top)
+ return '<div class="home">'+top+'<article class="summary"><button class="handle" '+act('expand')+' aria-label="展开月报"></button>'+pet()+'<div class="monthly"><div><button '+act('toCalendar',m)+' class="eyebrow">'+Number(m.slice(5))+'月支出 '+icon('chevron-right',13)+'</button><div>'+amount(out,out<0?'−':'')+'</div></div><div class="income-caption">'+rs.length+' 笔'+(inc?'<small>收入 '+cash(inc)+'</small>':'')+'</div></div>'+meter(out,limitOf(m))+accessBanner()+(review?'<button class="review-note" '+act('review')+'>'+icon('circle-alert',18)+'<span>'+review+' 笔待确认</span>'+icon('chevron-right',15)+'</button>':'')+(!r?'<div class="first-tools">'+cap('capture','开启自动记账','','solid')+cap('import','导入账单','','soft')+'</div>':'')+cfg.order.map(x=>blocks[x]).join('')+'</article></div>'
+}
+function chooseTicket(r,dir=1,stack=fanData()){
  if(!r)return
- currentId=r.id;draw();page.scrollTop=0
+ const top=$('.ticket-top',page)
+ currentId=r.id
+ if(top&&stack.r&&month(r.t)===month(stack.r.t)){
+  resetPageMotion()
+  top.innerHTML=ticketTop(r,stack)
+  $$('.amount',top).forEach(styleMoney)
+  bindTickets()
+ }else draw()
+ page.scrollTop=0
  if(cfg.skin==='jade'){jadeTurn(dir);return}
  if(cfg.skin==='silk'){silkTurn(dir);return}
  if(cfg.skin==='express'||cfg.skin==='sketch'){expressTurn(dir);return}
  if(motionEnabled())$('.front')?.animate([{transform:'translateX('+dir*45+'px) rotate('+dir*8+'deg) scale(.94)',opacity:.4},{transform:'translateX('+dir*-4+'px) rotate('+dir*-.9+'deg) scale(1.02)',offset:.7},{transform:'none',opacity:1}],{duration:360,easing:'cubic-bezier(.2,.75,.28,1)'})
 }
-let suppress=0
-function bindFan(){
- const deck=$('.deck'),front=$('.front'),marks=$('.marks');if(!deck)return
- let startX,startY,dist,mode='',down=false
- deck.onpointerdown=e=>{startX=e.clientX;startY=e.clientY;dist=0;down=true;mode=e.target.closest('.ruler')?'ruler':'fan'}
- deck.onpointermove=e=>{
- if(!down)return
- let dx=e.clientX-startX
- if(!dist&&Math.abs(dx)<9)return
- if(!dist&&Math.abs(dx)<Math.abs(e.clientY-startY)){down=false;return}
- if(!dist)deck.setPointerCapture(e.pointerId)
- dist=dx;front.style.transition='none';front.style.transform='translateX('+clamp(dx*.54,-114,114)+'px) rotate('+clamp(dx*.075,-16,16)+'deg)'
- marks.style.transform='translateX('+clamp(dx*.68,-92,92)+'px)'
+function stepTicket(step,days=0){
+ const stack=fanData(),{r,combined}=stack
+ if(!r)return false
+ const index=combined.indexOf(r)
+ let next=combined[index+step]
+ if(days){
+  const target=+offset(r.t,days*step)
+  let best=Infinity
+  for(let i=index+step;combined[i];i+=step){
+   const item=combined[i],gap=Math.abs(item.t-target)
+   if(gap>best)break
+   if(item.t!==r.t&&gap<best){next=item;best=gap}
+  }
  }
- const up=e=>{if(!down)return;down=false;front.style.transition='';front.style.transform='';marks.style.transform=''
- if(!dist)return;suppress=Date.now()+210
- if(Math.abs(dist)<28)return
- const {r,combined}=fanData();if(!r)return
- let n=combined.findIndex(v=>v.id===currentId),change=dist>0?-1:1
- if(mode==='ruler'){let d=offset(r.t,change*Math.max(1,Math.round(Math.abs(dist)/39)));let x=combined.filter(a=>change>0?a.t>r.t:a.t<r.t).sort((a,b)=>Math.abs(a.t-d)-Math.abs(b.t-d))[0];if(x)chooseTicket(x,change)}
- else if(combined[n+change])chooseTicket(combined[n+change],change)
- else toast(change>0?'已经是最后一张':'已经是第一张')
- }
- deck.onpointerup=up;deck.onpointercancel=()=>{down=false;front.style.transform='';marks.style.transform=''}
+ if(!next)return false
+ chooseTicket(next,step,stack)
+ return true
 }
 function calendarAnchor(key){
  const current=month(Date.now())
