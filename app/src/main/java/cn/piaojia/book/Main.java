@@ -335,6 +335,7 @@ public final class Main extends FragmentActivity {
                 if("wall".equals(a.optString("type"))||"avatar".equals(a.optString("type")))deleteFile(a.getString("type")+".jpg");
                 break;
             case "ready":ready=true;ui.post(this::applyInsets);String next=route;route="";return Book.json("route",next);
+            case "assignAccount":return Book.json("saved",book.assignAccount(a));
             case "saveMerchant":return Book.json("saved",book.saveMerchant(a));
             case "saveMerchants":return Book.json("saved",book.saveMerchants(a.getJSONArray("items")));
             case "merchantDraft":

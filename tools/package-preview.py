@@ -62,6 +62,6 @@ document.querySelectorAll('#showcase button').forEach(button=>button.onclick=()=
  if(a==='seed'){memory.value=null;load();tab=0;seed();setCfg({skin:'sketch',theme:'light'})}
 })
 """
-html=html.replace('</body>','''<aside id="showcase"><h3>票夹 3.9.1</h3><p>示例数据仅在当前页面有效。手机权限、识别与备份请用安装版。</p><button data-demo="pig">每日猪猪</button><button data-demo="shops">商户排行</button><button data-demo="ticket">纸票</button><button data-demo="letter">信笺</button><button data-demo="jade">青瓷</button><button data-demo="silk">云锦</button><button data-demo="express">晴海</button><button data-demo="sketch">手绘本</button><button data-demo="theme">日 / 夜</button><button data-demo="fresh">空账本</button><button data-demo="seed">重置</button></aside><script>'''+js.replace('</script>','<\\/script>')+'</script></body>')
+html=html.replace('</body>','''<aside id="showcase"><h3>票夹 4.0.0</h3><p>示例数据仅在当前页面有效。手机权限、识别与备份请用安装版。</p><button data-demo="pig">每日猪猪</button><button data-demo="shops">商户排行</button><button data-demo="ticket">纸票</button><button data-demo="letter">信笺</button><button data-demo="jade">青瓷</button><button data-demo="silk">云锦</button><button data-demo="express">晴海</button><button data-demo="sketch">手绘本</button><button data-demo="theme">日 / 夜</button><button data-demo="fresh">空账本</button><button data-demo="seed">重置</button></aside><script>'''+js.replace('</script>','<\\/script>')+'</script></body>')
 (root/'交付').mkdir(exist_ok=True)
-(root/'交付/票夹-3.9.1-交互预览.html').write_text(html,encoding='utf-8')
+(root/'交付/票夹-4.0.0-交互预览.html').write_text(html,encoding='utf-8')

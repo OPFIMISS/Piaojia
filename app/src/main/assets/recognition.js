@@ -180,7 +180,7 @@ function bankMessages(doc,rows){
   if(!stamp&&clockOK){const d=new Date(t);d.setHours(+hm[1],+hm[2],+(hm[3]||0),0);t=+d}
   const amountRow=money[0]?.row,first=nameSpans[0]?.row,last=nameSpans[nameSpans.length-1]?.row
   const item=candidate({n:name,amt:charges.length===1?amt:0,kind,t,timeUnknown:!clockOK,channel,
-   account:cfg.accounts.some(a=>a.n==='银行卡')?'银行卡':'未知账户',src:'截图',note:'',uncertain:!!issues.length,line:amountRow?.index})
+   method:'银行卡',src:'截图',note:'',uncertain:!!issues.length,line:amountRow?.index})
   if(issues.length)item.problem='核对'+issues.join('、')
   item.scan={key:doc.key,bank:true,mismatch,amountY:amountRow?.y||0,merchantY:first?Math.round((first.y+last.y)/2):0,issues,hasClock:clockOK}
   bills.push(item)
@@ -332,7 +332,7 @@ function receiptRows(doc,rows){
   if(time.weak)issues.push('时间')
   if(!channel)issues.push('渠道')
   const skip=rows.slice(a,end).some(r=>scanFailed.test(r.s))
-  let item=candidate({n:merchant.name,amt:unresolved?0:best.amt,kind,t:time.t,channel,src:'截图',note:'',uncertain:!!issues.length,skip,line:best.row.index})
+  let item=candidate({n:merchant.name,amt:unresolved?0:best.amt,kind,t:time.t,channel,method:fundingMethod(rows.slice(detail?start:a,end).map(r=>r.s)),src:'截图',note:'',uncertain:!!issues.length,skip,line:best.row.index})
   if(!skip&&issues.length)item.problem='核对'+issues.join('、')
   item.scan={key:doc.key,amountY:best.row.y,merchantY:merchant.row?.y||0,issues,hasClock:time.hasClock,choices:merchant.choices}
   results.push(item)

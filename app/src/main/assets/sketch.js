@@ -1,9 +1,10 @@
 function sketchTop(record,time,all,actions,latest){
  const index=all.indexOf(record)
- const heading='<header class="head"><button class="sketch-day" '+act('jadeDate',day(time))+'><strong>'+short(time)+'</strong>'+week(time)+icon('chevron-down',15)+'</button><div class="actions">'+actions+'</div></header>'
+ const title='<button class="sketch-day" '+act('jadeDate',day(time))+'><strong>'+short(time)+'</strong>'+week(time)+icon('chevron-down',15)+'</button>'
+ const heading='<header class="head">'+homeDate(title,time)+'<div class="actions">'+actions+'</div></header>'
  const target=record?record.future?'subscription':'detail':'add'
  const name=record?(noMerchant(record)?'补充商户':record.n):'记下第一笔'
- const caption=record?(record.future?[planLabel(record),short(time)]:[record.cat,record.channel||record.account,billTime(record)]).filter(value=>value&&value!=='未知账户').join(' · '):'轻触开始记账'
+ const caption=record?(record.future?[planLabel(record),short(time)]:[record.cat,paymentLabel(record),billTime(record)]).filter(value=>value&&value!=='未知账户').join(' · '):'轻触开始记账'
  const stamp=record?(record.future?'待付':kinds[record.kind]):'初见'
  const outline='<svg class="sketch-line" aria-hidden="true" viewBox="0 0 350 300" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M9 3Q105 1 192 3T339 2Q348 2 347 13L348 147 346 287Q347 298 337 297Q193 295 134 298L11 297Q2 297 3 288L2 182 4 85 3 12Q2 2 14 3Z"/></svg>'
  const picture='<button class="market-cat" '+act('marketCat')+' aria-label="和猫摊主打招呼"><span role="status"></span></button>'

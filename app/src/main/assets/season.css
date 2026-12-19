@@ -1,0 +1,65 @@
+/* The lunar line belongs to the date on the ticket. The two daily buttons always open today. */
+.home .head .actions{flex:none;gap:clamp(4px,1.6vw,9px)}
+.home .head .actions :is(.round,.lot-stamp){width:clamp(36px,10.3vw,43px);height:clamp(38px,10.3vw,43px)}
+.home-date{min-width:0;display:grid;justify-items:start;align-content:center;gap:5px}
+.home-date button,.paper-date{text-align:left}
+.lunar-line{display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap;font-size:clamp(11px,3.05vw,13px);line-height:1.4;font-weight:500;position:relative;max-width:100%}
+.lunar-line:after{content:"";position:absolute;inset:-2px -3px -10px}
+.lunar-line span{white-space:nowrap}
+.lunar-line .pillars{opacity:.87}
+.lunar-line em{padding:1px 6px 2px;background:var(--accent);color:var(--card);border-radius:4px 6px 4px 5px;font-style:normal;font-size:11px;font-weight:650}
+.sketch-home .head{padding-block:13px 21px}
+.sketch-home .lunar-line{color:var(--muted);padding-left:2px}
+.sketch-home .lunar-line em{background:var(--tape);color:var(--text)}
+.has-wall .home-date .lunar-line{background:var(--frost);color:var(--text);border-radius:5px;padding:2px 5px}
+.jade-home .lunar-line,.express-home .lunar-line{text-shadow:0 1px 4px #102931aa;color:#fffce9}
+.jade-home .lunar-line em,.express-home .lunar-line em{background:#fff1c6;color:#754820;text-shadow:none}
+.silk-heading .home-date{gap:3px}
+.silk-heading .home-date small{font-size:11px;letter-spacing:0}
+.silk-heading .lunar-line{font-size:11px}
+.silk-heading .home-date button:first-child{color:var(--text)}
+.silk-heading .home-date button:first-child>small{color:var(--muted)}
+.silk-heading .home-date .lunar-line:has(em) .pillars{display:none}
+.silk-heading .home-date h1{font-size:clamp(24px,7.5vw,31px)}
+.silk-heading .home-date button:first-child{line-height:1.08}
+.home .head .pig-stamp{position:relative;display:grid;place-items:center}
+.pig-stamp .pig-art{width:79%;height:79%;overflow:hidden;border-radius:50%;background:#fff;transform:rotate(-7deg);transition:transform calc(.24s * var(--motion)) ease-out}
+.pig-stamp .pig-art img{object-fit:cover;transform:translateY(11%) scale(1.46)}
+.pig-stamp.opened .pig-art img{transform:translateY(-4%) scale(1.24)}
+.pig-stamp.waiting:after{content:"";width:7px;height:7px;position:absolute;right:0;top:1px;border:1.5px solid var(--card);border-radius:50%;background:#e68956}
+.pig-stamp:active .pig-art{transform:scale(.83) rotate(12deg)}
+.pig-stamp.opened .pig-art{transform:rotate(3deg)}
+.calendar-season{width:100%;padding:12px 4px 2px;margin-top:10px;min-height:42px;border-top:1px dashed var(--line);display:flex;align-items:center;justify-content:start;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.calendar-season b{color:var(--text);font-size:13px}
+.calendar-season em{font-size:12px;color:var(--accent);font-style:normal;font-weight:650}
+.calendar-season svg{margin-left:auto}
+.receipt-lunar{font-size:12px;text-align:center;color:var(--muted);margin:-4px 0 10px}
+.season-card{border:1px solid var(--line);padding:20px 12px;border-radius:19px;background:var(--card);text-align:center;box-shadow:var(--shadow)}
+.season-card small{letter-spacing:1.5px;color:var(--muted)}
+.season-card h2{font:400 36px/1.5 var(--brush-type);margin:4px auto 0;width:fit-content;background:linear-gradient(transparent 70%,var(--tint) 70% 89%,transparent 89%)}
+.season-card p{font-size:14px;margin:5px auto}
+.season-card>b{display:inline-block;color:var(--accent);font-size:14px;border:1.5px solid;transform:rotate(-4deg);padding:3px 10px;margin-top:6px;border-radius:6px}
+.season-row{width:100%;display:flex;align-items:center;gap:8px;padding:13px 10px;border-bottom:1px dashed var(--line);font-size:14px}
+.season-row:last-child{border:0}
+.season-row b{flex:1}
+.season-row time{width:72px;font-size:13px;font-variant-numeric:tabular-nums}
+.season-row span,.season-row svg{color:var(--muted);font-size:12px}
+@media(max-width:365px){
+ .home .head,.home .seascape .head,.home .silk-picture .head{padding-inline:12px}
+ .home.sketch-home .head{padding-inline:0}
+ .home .head .actions{gap:3px}
+ .home .head .actions :is(.round,.lot-stamp){width:35px;height:37px}
+ .home .lunar-line{font-size:11px;column-gap:4px}
+ .home .lunar-line:has(em) .pillars{display:none}
+ .home .sketch-day{gap:3px;font-size:12px}
+ .home .sketch-day strong{font-size:21px}
+ .home .home-date .subtitle,.home .jade-date small{font-size:11px}
+ .silk-home .home-date button:first-child small{display:none}
+}
+@media(max-width:340px){
+ .home .head .actions :is(.round,.lot-stamp){width:33px;height:35px}
+ .home .sketch-day strong{font-size:19px}
+ .home .head .actions{gap:2px}
+ .silk-home .silk-entry{top:25%}
+ .home .head .home-date .lunar-line{font-size:10.5px}
+}

@@ -43,7 +43,7 @@ function heading(title,buttons='',sub=''){
 function miniHead(n,r='',action='',v=''){return '<div class="minihead"><h3>'+h(n)+'</h3>'+(action?'<button '+act(action,v)+'>'+h(r)+icon('chevron-right',15)+'</button>':'<span>'+h(r)+'</span>')+'</div>'}
 function empty(ic,t,b='',a=''){return '<div class="empty">'+icon(ic,33)+'<div>'+h(t)+'</div>'+(b?cap(a,b,'','text'):'')+'</div>'}
 function bill(r,grouped=false,open='detail'){
- let action=r.future?'subscription':open, desc=[!r.future&&(grouped===true||cfg.skin==='jade'&&tab===1&&day(r.t)===selected)?billTime(r):short(r.t),r.future?planLabel(r):r.cat,r.future?'':r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · ')
+ let action=r.future?'subscription':open, desc=[!r.future&&(grouped===true||cfg.skin==='jade'&&tab===1&&day(r.t)===selected)?billTime(r):short(r.t),r.future?planLabel(r):r.cat,paymentLabel(r)].filter(v=>v&&v!=='未知账户').join(' · ')
  return '<button class="bill '+(r.future?'future':'')+'" '+act(action,r.future?r.sub:r.id)+'><div class="stub-left">'+logo(r,41)+'<div class="copy"><strong>'+h(noMerchant(r)?'商户待补充':r.n)+'</strong><small>'+h(desc)+'</small></div></div><div class="stub-right '+(r.kind==='in'||r.kind==='refund'?'income':'')+'"><strong>'+h(r.future?planPrice(r):(['in','refund'].includes(r.kind)?'+':'')+cash(r.amt))+'</strong>'+(r.state==='review'?'<small class="warn">待确认</small>':r.future?'<small>待付</small>':r.orig?'<small>'+h(cfg.hide?'••••':r.currency+' '+r.orig)+'</small>':r.kind!=='out'?'<small>'+h(kinds[r.kind])+'</small>':'')+'</div></button>'
 }
 function list(rows){return rows.map(row=>bill(row)).join('')}
@@ -104,7 +104,7 @@ function weekMarkers(start,all){
 }
 function fan(r){
  const emptyCard=!r,seal=!r?'初见':r.future?'待付':r.kind==='in'?'收入':r.kind==='refund'?'已退':'已记' 
- const front=emptyCard?'<div class="first-mark"><span></span><span></span><span>'+icon('check',35)+'</span></div><strong>第一张小票</strong><small>从今天开始</small>':logo(r,62)+'<strong>'+h(noMerchant(r)?'商户待补充':r.n)+'</strong><small>'+h(r.future?short(r.t)+' '+week(r.t):[r.cat,r.channel||r.account].filter(v=>v&&v!=='未知账户').join(' · '))+'</small>'
+ const front=emptyCard?'<div class="first-mark"><span></span><span></span><span>'+icon('check',35)+'</span></div><strong>第一张小票</strong><small>从今天开始</small>':logo(r,62)+'<strong>'+h(noMerchant(r)?'商户待补充':r.n)+'</strong><small>'+h(r.future?short(r.t)+' '+week(r.t):[r.cat,paymentLabel(r)].filter(v=>v&&v!=='未知账户').join(' · '))+'</small>'
  const bottom=emptyCard?'<div class="add-first">'+icon('plus',17)+' 记一笔</div>':ticketAmount(r)+'<small>'+h(r.orig&&!cfg.hide?r.currency+' '+r.orig:r.future?planLabel(r):short(r.t)+'  '+billTime(r))+'</small>'
  return '<div class="stack" role="group" aria-label="票夹">'+[-22,22,-16,16,-10,10,-5,5].map((deg,i)=>'<div class="leaf l'+i+'" style="--deg:'+deg+'deg;--dy:'+(Math.abs(deg)*1.12)+'px;--dx:'+Math.sign(deg)*Math.abs(deg)*1.15+'px"><div></div></div>').join('')+'<button class="front" '+act(!r?'add':r.future?'subscription':'detail',r?.future?r.sub:r?.id)+'><div class="paper"><span class="serial">P J　·　'+(r?day(r.t).replaceAll('-','').slice(2):'000001')+'</span><section>'+front+'</section><div class="tear" data-seal="'+seal+'"><span class="seal-ink"><b>'+seal[0]+'</b><b>'+seal[1]+'</b></span></div><footer>'+bottom+'</footer></div></button></div>'
 }
@@ -118,7 +118,8 @@ function ticketTop(r,{combined,review,latest}){
  const actions=fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','新增','','round')
  if(cfg.skin==='sketch')return sketchTop(r,t,combined,actions,latest)
  if(cfg.skin==='express')return expressTop(r,t,combined,actions,latest)
- return heading(relative(t),actions,week(t)+'  ·  '+short(t))+'<div class="deck">'+fan(r)+ruler(t)+'</div>'
+ const title='<button class="paper-date" '+act('jadeDate',day(t))+'><h1>'+relative(t)+'</h1><span class="subtitle">'+week(t)+' · '+short(t)+'</span></button>'
+ return '<header class="head">'+homeDate(title,t)+'<div class="actions">'+actions+'</div></header><div class="deck">'+fan(r)+ruler(t)+'</div>'
 }
 function overview(){
  const stack=fanData(),{r,review}=stack,t=r?.t||Date.now(),m=month(t),rs=rowsFor(m),out=sum(rs,spend),inc=sum(rs,earned),subs=upcoming(90)
@@ -187,7 +188,7 @@ function calendar(){
  const stream=viewYear?miniHead('全年流水',rs.length+' 笔','searchMonth')+(rs.length?list(rs.slice(0,35)):empty('calendar-days','这段时间没有账单')):
   selected>today()?miniHead(short(d)+' '+week(d),mon+1+'月流水','searchMonth')+(dayRows.length?list(dayRows):cap('addDate','＋ 记一笔',selected,'soft wide')):
   monthLink+list(scheduled)+historyList(14,selected,true)
- return '<div class="cal">'+heading(viewYear?year+' 年':mon+1+'月',btn('prev','chevron-left','上一期','','round low')+btn('next','chevron-right','下一期','','round low')+cap('year',viewYear?'月':'年','','round year'),viewYear?'':String(year))+'<div class="cal-total"><div><small>'+rs.length+' 笔</small>'+amount(since,since<0?'−':'')+'</div><span>'+(future.length?'预计 '+planTotal(future):'')+'</span></div><div class="calendar-box">'+grid+'</div><div class="stream">'+stream+plans+'</div></div>'
+ return '<div class="cal">'+heading(viewYear?year+' 年':mon+1+'月',btn('prev','chevron-left','上一期','','round low')+btn('next','chevron-right','下一期','','round low')+cap('year',viewYear?'月':'年','','round year'),viewYear?'':String(year))+'<div class="cal-total"><div><small>'+rs.length+' 笔</small>'+amount(since,since<0?'−':'')+'</div><span>'+(future.length?'预计 '+planTotal(future):'')+'</span></div><div class="calendar-box">'+grid+(viewYear?'':calendarSeason(selected))+'</div><div class="stream">'+stream+plans+'</div></div>'
 }
 function report(){
  const key=range==='year'?pivot.slice(0,4):pivot.slice(0,7),rs=rowsFor(key),out=sum(rs,spend),inc=sum(rs,earned),groups={}
@@ -200,7 +201,7 @@ function report(){
 }
 function wallet(){
  let total=sum(cfg.accounts,balance)
- return '<div class="plain wallet">'+heading('钱包',btn('settings','settings','设置','','round'))+'<button class="identity" '+act('appearance')+'>'+(cfg.avatar?'<img src="media/avatar?v='+Number(cfg.avatar)+'">':'<span>'+icon('user-round',24)+'</span>')+'<div><b>'+h(cfg.user||'我的票夹')+'</b><small>'+cfg.accounts.length+' 个账户</small></div>'+icon('chevron-right',18)+'</button><div class="wealth"><div class="eyebrow">账户余额 '+btn('hide',cfg.hide?'eye-off':'eye','金额显隐')+'</div>'+amount(total,total<0?'−':'')+'</div>'+accounts(true)+'<div class="first-tools">'+cap('account','＋ 添加账户','','soft')+cap('move','账户互转','','soft')+'</div>'+miniHead('管理')+'<section class="rows">'+row('capture','bot','自动记账',data.filter(r=>r.state==='review').length+' 笔待确认')+row('import','scan-line','导入与识别','图片 · 账单')+row('subs','calendar-clock','周期账单',cfg.subs.filter(s=>!s.paused).length+' 项')+row('budget','piggy-bank','预算',cfg.budget?cash(cfg.budget):'未设置')+row('fortune','scroll-text','每日一签',hasDraw()?'查看今日签':'抽一签')+pigWallet()+row('categories','shapes','分类与规则','')+row('backup','archive','数据与备份','')+'</section></div>'
+ return '<div class="plain wallet">'+heading('钱包',btn('settings','settings','设置','','round'))+'<button class="identity" '+act('appearance')+'>'+(cfg.avatar?'<img src="media/avatar?v='+Number(cfg.avatar)+'">':'<span>'+icon('user-round',24)+'</span>')+'<div><b>'+h(cfg.user||'我的票夹')+'</b><small>'+cfg.accounts.length+' 个账户</small></div>'+icon('chevron-right',18)+'</button><div class="wealth"><div class="eyebrow">账本余额 '+btn('hide',cfg.hide?'eye-off':'eye','金额显隐')+'</div>'+amount(total,total<0?'−':'')+'</div>'+accounts(true)+walletRoutes()+'<div class="first-tools">'+cap('account','＋ 添加账户','','soft')+cap('move','账户互转','','soft')+'</div>'+miniHead('管理')+'<section class="rows">'+row('capture','bot','自动记账',data.filter(r=>r.state==='review').length+' 笔待确认')+row('import','scan-line','导入与识别','图片 · 账单')+row('subs','calendar-clock','周期账单',cfg.subs.filter(s=>!s.paused).length+' 项')+row('budget','piggy-bank','预算',cfg.budget?cash(cfg.budget):'未设置')+row('fortune','scroll-text','每日一签',hasDraw()?'查看今日签':'抽一签')+pigWallet()+row('categories','shapes','分类与规则','')+row('backup','archive','数据与备份','')+'</section></div>'
 }
 function row(action,ic,title,value='',v='',color=''){
  return '<button class="row" '+act(action,v)+'><span class="ric" '+(color?'style="color:'+h(color)+'"':'')+'>'+icon(ic,20)+'</span><span class="row-title">'+h(title)+'</span><span class="value">'+h(value)+'</span>'+icon('chevron-right',16,'arrow')+'</button>'

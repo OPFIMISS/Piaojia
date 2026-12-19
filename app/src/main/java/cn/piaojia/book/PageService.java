@@ -32,7 +32,7 @@ public class PageService extends AccessibilityService {
     private final Runnable onChange=()->sample(false);
     private final Runnable followUp=()->sample(true);
     private SharedPreferences local;
-    private String pkg="",windowClass="",classPackage="",lastKey="",lastName="",lastRef="",lastSession="";
+    private String pkg="",windowClass="",classPackage="",lastKey="",lastName="",lastRef="",lastSession="",lastMethod="";
     private long lastAt,classAt;
     private int windowId=-1;
     private boolean leftResult=true;
@@ -92,7 +92,7 @@ public class PageService extends AccessibilityService {
         final long amount,stamp;
         int step,visionAttempts,visionWindow=-1,resultWindow=-1,draftWindow=-1;
         long retryAfter;
-        boolean triedVision,fromNotice,visionRunning,earlyInFlight,sawResult,earlyFailed,sawWindow;
+        boolean sentFunding,triedVision,fromNotice,visionRunning,earlyInFlight,sawResult,earlyFailed,sawWindow;
         String reason="未找到支付结果窗口";
         Payee draft=Payee.NONE;
         void discardDraft(){
@@ -496,6 +496,14 @@ public class PageService extends AccessibilityService {
                     goal.reason="页面与原账金额不符，未合并";
                     if(!success)return;
                 }else{
+                    if(!goal.sentFunding&&amounts.size()==1&&amounts.contains(goal.amount)&&
+                            (success||known)&&PaymentPage.canReadWindow(s,known,goal.amount)){
+                        String method=Funding.method(s);
+                        if(!method.isEmpty()){
+                            goal.sentFunding=true;
+                            Book.io.execute(()->Book.get(this).fillFunding(goal.id,channel,goal.amount,method));
+                        }
+                    }
                     String n=PaymentPage.counterparty(s,goal.amount,known);
                     if(n.isEmpty()&&combined!=null&&combined.amount==goal.amount){
                         n=combined.name;
@@ -588,10 +596,16 @@ public class PageService extends AccessibilityService {
                 (t.ref.isEmpty()||lastRef.isEmpty()||lastRef.equals(t.ref));
             if(same&&!Book.generic(lastName)&&!Book.generic(t.name)&&!Book.eqName(lastName,t.name))same=false;
             boolean better=same&&Book.generic(lastName)&&!Book.generic(t.name);
-            if(same&&!better){lastAt=at;return;}
+            if(same&&!better){
+                if(!t.pending&&!t.account.isEmpty()&&!t.account.equals(lastMethod)){
+                    String session=lastSession;lastMethod=t.account;
+                    Book.io.execute(()->Book.get(this).fillSessionFunding(session,t));
+                }
+                lastAt=at;return;
+            }
             if(!same)remember(channel,t.amount,t.kind,t.ref,t.name);
             else{lastName=t.name;lastAt=at;}
-            t.pageSession=lastSession;
+            t.pageSession=lastSession;lastMethod=t.account;
             local.edit().putLong("lastPage",at).apply();
             Book.io.execute(()->Book.get(this).record(t,"page"+t.pageSession+"|"+t.name+"|"+t.ref));
         }catch(RuntimeException ignored){if(goal!=null)goal.reason="支付窗口暂不可读";}
@@ -664,7 +678,7 @@ public class PageService extends AccessibilityService {
     }
     private void remember(String channel,long amount,String kind,String ref,String name){
         leftResult=false;lastKey=channel+"|"+kind+"|"+amount;lastAt=System.currentTimeMillis();
-        lastRef=ref;lastName=name;lastSession=Book.uuid();
+        lastRef=ref;lastName=name;lastMethod="";lastSession=Book.uuid();
     }
     private void finish(Pending watch,String reason){
         if(pending!=watch)return;

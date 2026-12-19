@@ -6,11 +6,33 @@ function route(s){
 }
 function refresh(){
  if(!booted)return
- try{load();if(drawer)return;if(!activeSheet)draw();else if(activeSheet==='dailyPig'&&$('.pig-desk')?.dataset.date!==today())dailyPig();else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune();else if(activeSheet==='dayReceipt')dayReceipt(focusDay);else if(activeSheet==='capture')refreshCapture();else if(activeSheet==='recognitionLog')refreshLog();else if(activeSheet==='detail'&&detailId&&findRow(detailId)&&!noMerchant(findRow(detailId))&&$('[data-a=fillPhoto]',layer)){
-  const back=$('.panel-top [data-a=dayReceipt]',layer)
-  detail(detailId)
-  if(back)dayReturnButton(back.dataset.v,back.dataset.scroll)
- }else if(activeSheet==='feedback'){const f=val('feedback'),s=val('seconds');feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()}else if(activeSheet==='review')search('review');else if(activeSheet==='backup')backup()}catch{}
+ try{
+  const oldDetail=activeSheet==='detail'&&findRow(detailId)
+  load()
+  if(drawer)return
+  if(!activeSheet)draw()
+  else if(activeSheet==='dailyPig'&&$('.pig-desk')?.dataset.date!==today())dailyPig()
+  else if(activeSheet==='fortune'&&$('.fortune-scene')?.dataset.day!==today())fortune()
+  else if(activeSheet==='dayReceipt')dayReceipt(focusDay)
+  else if(activeSheet==='capture')refreshCapture()
+  else if(activeSheet==='recognitionLog')refreshLog()
+  else if(activeSheet==='account')refreshAccount()
+  else if(activeSheet==='unassigned')assignmentList()
+  else if(activeSheet==='assignAccount')form('funding')?.onchange?.()
+  else if(oldDetail){
+   const current=findRow(detailId)
+   if(!current)return closePanel()
+   if(current.n===oldDetail.n&&current.account===oldDetail.account&&current.updated===oldDetail.updated)return
+   const back=$('.panel-top button',layer),scroll=$('.card-scroll',layer).scrollTop
+   detail(detailId)
+   if(back?.dataset.a==='dayReceipt'||back?.dataset.a==='showShop')$('.panel-top button',layer).replaceWith(back)
+   $('.card-scroll',layer).scrollTop=scroll
+  }else if(activeSheet==='feedback'){
+   const f=val('feedback'),s=val('seconds')
+   feedbackPanel();form('feedback').value=f;form('seconds').value=s;syncPickers()
+  }else if(activeSheet==='review')search('review')
+  else if(activeSheet==='backup')backup()
+ }catch{}
 }
 function jump(i){
  if(i!==tab){if(i===1){selected=today();viewYear=false}tab=i;draw(true);let el=$('.rail .on svg',bar);if(motionEnabled())el?.animate([{transform:'scale(.8)'},{transform:'scale(1.12)'},{transform:'none'}],{duration:350})}
@@ -29,6 +51,8 @@ function action(a,v,b){
  case 'tab':jump(+v);break
  case 'expressStep':case 'jadeStep':case 'silkStep':stepTicket(+v);break
  case 'latest':{const stack=fanData();chooseTicket(stack.latest,1,stack);break}
+ case 'almanac':almanac(v);break
+ case 'seasonDate':closePanel();selected=v;viewYear=false;tab=1;draw(true);break
  case 'fortune':fortune();break
  case 'drawLot':drawLot();break
  case 'fortuneBook':fortuneBook();break
@@ -63,7 +87,7 @@ function action(a,v,b){
  case 'delete':ask('移除账单','这笔账的收支和账户余额会一起回退。',()=>removeRows([findRow(v)]),'删除');break
  case 'restoreRows':if(commit(recover)){closePanel();toast('已恢复')}break
  case 'refund':{let r=findRow(v);edit({...r,id:'',t:Date.now(),kind:'refund',ref:'',src:'手记',parent:v,amt:Math.max(0,r.amt-sum(data.filter(x=>x.parent===v),x=>x.amt))});break}
- case 'kind':formKind=v;formCat=autoCat(val('n'),v);formSub='';$('#kinds').innerHTML=seg('kind',kinds,v);$('#categories').innerHTML=catGrid();$('#dest').hidden=v!=='move';break
+ case 'kind':formKind=v;form('channel').onchange?.();formCat=autoCat(val('n'),v);formSub='';$('#kinds').innerHTML=seg('kind',kinds,v);$('#categories').innerHTML=catGrid();$('#dest').hidden=v!=='move';break
  case 'pickCat':formCat=v;formSub='';$('#categories').innerHTML=catGrid();break
  case 'pickSub':formSub=formSub===v?'':v;$('#categories').innerHTML=catGrid();break
  case 'clearAmount':form('amt').value='';form('amt').focus();break
@@ -74,6 +98,10 @@ function action(a,v,b){
  case 'saveBill':saveBill();break
  case 'chooseLogo':chosenLogo=v;b.closest('details').outerHTML=logoPicker();break
  case 'hide':setCfg({hide:!cfg.hide});break
+ case 'unassigned':assignmentList();break
+ case 'assignAccount':assignAccount(v);break
+ case 'confirmAccount':confirmAccount();break
+ case 'returnAccount':returnAccount();break
  case 'account':account(v);break
  case 'saveAccount':saveAccount(+v);break
  case 'removeAccount':{let a=cfg.accounts[+v];if(data.some(r=>r.account===a.n||r.to===a.n)||cfg.subs.some(s=>s.account===a.n))return toast('账户仍有关联账单，暂时无法移除');if(cfg.accounts.length<2)return toast('至少保留一个账户');if(setCfg({accounts:cfg.accounts.filter(x=>x.n!==a.n),wxAccount:cfg.wxAccount===a.n?'未知账户':cfg.wxAccount,aliAccount:cfg.aliAccount===a.n?'未知账户':cfg.aliAccount}))closePanel();break}
@@ -105,9 +133,11 @@ document.addEventListener('click',tap)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&activeSheet)window.back()})
 document.addEventListener('change',e=>{let el=e.target;if(el.dataset.save){setCfg({[el.name]:el.type==='checkbox'?el.checked:el.value});if(el.name==='private')theme()}})
 window.back=()=>{if(closeDrawer())return;
+ if(activeSheet==='assignAccount'){returnAccount();return}
+ if(activeSheet==='accountMap'){leaveAccountMap();return}
  const toDay=$('.panel-top [data-a=dayReceipt][data-v]:not([data-v=""])',layer)
  if(toDay){dayReceipt(toDay.dataset.v);return}
- if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='detail'&&$('.panel-top [data-a=showShop]',layer)){showShop();return}if(activeSheet==='shopDetail'){merchantAction('shopReturn');return}if(activeSheet==='pigBook'||activeSheet==='seePigGuest'){dailyPig();return}if(activeSheet==='readEnding'){action(document.querySelector('#layer .panel-top [data-a=returnEnding]')?'returnEnding':'dailyPig');return}if(activeSheet==='viewPig'){pigBook();return}if(activeSheet==='pigTickets'){backToPig();return}if(activeSheet==='missing'){capture();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='clearLog'){recognitionLog();return}if(activeSheet==='recognitionLog'){returnFromLog();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='accountMap'||activeSheet==='power'||activeSheet==='bankAlerts'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
+ if(activeSheet){if(activeSheet==='scanDates'){preview();return}if(activeSheet==='subscription'||activeSheet==='edit'&&editing?.planId&&!editing.id){subs();return}if(activeSheet==='detail'&&$('.panel-top [data-a=showShop]',layer)){showShop();return}if(activeSheet==='shopDetail'){merchantAction('shopReturn');return}if(activeSheet==='pigBook'||activeSheet==='seePigGuest'){dailyPig();return}if(activeSheet==='readEnding'){action(document.querySelector('#layer .panel-top [data-a=returnEnding]')?'returnEnding':'dailyPig');return}if(activeSheet==='viewPig'){pigBook();return}if(activeSheet==='pigTickets'){backToPig();return}if(activeSheet==='missing'){capture();return}if(activeSheet==='fortuneBook'){fortune();return}if(activeSheet==='pastDraw'){fortuneBook();return}if(activeSheet==='ai'){ai();return}if(activeSheet==='edit'&&editIndex>=0){preview();return}if(activeSheet==='clearLog'){recognitionLog();return}if(activeSheet==='recognitionLog'){returnFromLog();return}if(activeSheet==='permit'||activeSheet==='feedback'||activeSheet==='power'||activeSheet==='bankAlerts'||activeSheet==='windowOcr'||activeSheet==='sampleOcr'){capture();return}if(['appearance','security','widget','privacy','about','providers'].includes(activeSheet)){settings();return}closePanel()}else if(tab!==0)jump(0);else if(native)bridge('exit')}
 window.receive=(event,d)=>{
  try{
  if(event==='start')working(d.title)

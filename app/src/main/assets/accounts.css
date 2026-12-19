@@ -1,0 +1,18 @@
+[data-skin=sketch] .wallet .wealth{padding:12px 16px 15px;margin:13px 0}
+[data-skin=sketch] .account-grid .account.c0 .logo i{background:#179e65!important}
+[data-skin=sketch] .wallet .wealth .eyebrow{gap:6px}
+.wallet .wallet-routes{margin-block:14px 6px}
+.wallet-routes button[data-a=unassigned] .ric,.wallet-routes button[data-a=unassigned] .value{color:var(--warn)}
+#account-change:not(:empty){font-size:13px;color:var(--warn);margin:5px 4px}
+.payment-hint{margin:1px 4px 10px;font-size:12px}
+.funding-brief,.binding-effect,.binding-effect span{display:flex;align-items:center;gap:10px}
+.funding-brief,.binding-effect{padding:14px 12px;background:var(--card);border:1px solid var(--line);border-radius:16px;margin:5px 0 11px;box-shadow:var(--shadow)}
+.funding-brief>div,.binding-effect b{display:grid;flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
+.funding-brief small{color:var(--muted)}
+.funding-brief strong,.binding-effect span{font:600 15px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums;max-width:55%;overflow-wrap:anywhere}
+.binding-effect span{gap:5px;max-width:76%;flex-wrap:wrap;justify-content:flex-end;color:var(--good)}
+.binding-effect span svg{color:var(--muted)}
+[data-skin=sketch] :is(.binding-effect,.season-card,.funding-brief){border:1.4px solid var(--edge);border-radius:12px 16px 11px 14px}
+#unassigned-list .stub-left .copy{min-width:0}
+#unassigned-list .stub-left small{white-space:normal;overflow-wrap:anywhere}
+.panel .switch small{overflow-wrap:anywhere}

@@ -149,6 +149,55 @@ final class Book extends SQLiteOpenHelper {
         PageService.corrected(app,ids);
         changed();return true;
     }
+    // Only change the selected field. Keep the merchant eligible for a later match.
+    synchronized boolean assignAccount(JSONObject request)throws JSONException{
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            String name=request.optString("account");
+            JSONObject r=getRow(request.optString("id"));
+            if(!Funding.exists(cfg(),name)||r.optBoolean("deleted")||r.optBoolean("future")||
+                    !"posted".equals(r.optString("state"))||"move".equals(r.optString("kind"))||
+                    !request.optString("previous").equals(r.optString("account"))||
+                    r.optLong("updated")!=request.optLong("updated")||r.optLong("t")!=request.optLong("t")||
+                    r.optLong("amt")!=request.optLong("amt")||!r.optString("kind").equals(request.optString("kind")))return false;
+            writeRow(put(r,"account",name,"accountSource","chosen","accountChosen",true),true);
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+        changed();return true;
+    }
+    synchronized void fillSessionFunding(String session,Trade t){
+        if(session.isEmpty()||t.pending||!"out".equals(t.kind)||t.account.isEmpty())return;
+        String id="";
+        try(Cursor rows=getReadableDatabase().rawQuery("SELECT data FROM bills WHERE t>=?",
+                new String[]{Long.toString(System.currentTimeMillis()-15000)})){
+            while(rows.moveToNext()){
+                JSONObject r=obj(rows.getString(0));
+                if(!session.equals(r.optString("pageSession")))continue;
+                if(!id.isEmpty())return;
+                id=r.optString("id");
+            }
+        }
+        if(!id.isEmpty())fillFunding(id,t.channel,t.amount,t.account);
+    }
+    synchronized void fillFunding(String id,String channel,long cents,String method){
+        JSONObject prefs=cfg(),r=getRow(id);
+        if(!prefs.optBoolean("access",true)||("通知".equals(r.optString("src"))&&!prefs.optBoolean("listen",true)))return;
+        long at=r.optLong("t"),age=System.currentTimeMillis()-at;
+        if(age< -2000||age>15000||cents<=0||cents!=r.optLong("amt")||!channel.equals(r.optString("channel"))||
+                !"out".equals(r.optString("kind"))||!"posted".equals(r.optString("state"))||
+                !r.optString("src").matches("通知|页面"))return;
+        Trade t=new Trade();t.channel=channel;t.account=method;
+        if(!Funding.enrich(r,Funding.resolve(prefs,t)))return;
+        try(Cursor rows=getReadableDatabase().rawQuery("SELECT data FROM bills WHERE t BETWEEN ? AND ? AND id<>?",
+                new String[]{""+(at-12000),""+(at+12000),id})){
+            while(rows.moveToNext()){
+                JSONObject other=obj(rows.getString(0));
+                if(!other.optBoolean("deleted")&&channel.equals(other.optString("channel"))&&
+                        "out".equals(other.optString("kind"))&&other.optLong("amt")==cents)return;
+            }
+            writeRow(r,true);changed();
+        }catch(JSONException|SQLiteException ignored){}
+    }
     // Enrich only a specific existing debit, never insert here.
     synchronized String fillMerchant(String id,String channel,long cents,String name,String session){
         JSONObject prefs=cfg(),a=getRow(id);
@@ -246,6 +295,7 @@ final class Book extends SQLiteOpenHelper {
                 if("银行卡".equals(only.optString("channel")))put(only,"channel",t.channel);
                 if(only.optString("ref").isEmpty()&&!t.ref.isEmpty())put(only,"ref",t.ref);
             }
+            if(t.bankNotice)Funding.enrich(only,Funding.resolve(cfg(),t));
             put(only,"bankPaired",true);
             writeRow(only,true);
         }
@@ -310,7 +360,9 @@ final class Book extends SQLiteOpenHelper {
                                 !"可能重复".equals(a.optString("reason"))){upgrade=a;break;}
                         boolean enriched=!t.pending&&!a.optBoolean("manual")&&!a.optBoolean("deleted")&&generic(a.optString("n"))&&!generic(t.name);
                         linkNotice(db,t,a.optString("id"),now);
-                        if(sameNotice&&!enriched){
+                        Funding.Choice next=Funding.resolve(cfg,t);
+                        boolean fundingChanged=!t.pending&&a.optLong("amt")==t.amount&&(!t.supplementOnly||"method".equals(next.source))&&Funding.enrich(a,next);
+                        if(sameNotice&&!enriched&&!fundingChanged){
                             if(!generic(t.name)&&!same)RecognitionLog.record(app,linked,t.channel,"通知更新","原账已有商户，未覆盖");
                             db.setTransactionSuccessful();return;
                         }
@@ -318,25 +370,19 @@ final class Book extends SQLiteOpenHelper {
                             JSONObject remembered=rule(cfg,t);
                             put(a,"n",t.name,"cat",a.optBoolean("categoryChosen")?a.optString("cat"):remembered==null?t.cat:remembered.optString("cat",t.cat));
                         }
-                        if((cross||enriched)&&!a.optBoolean("manual")&&!a.optBoolean("deleted")){
+                        if((cross||enriched||fundingChanged)&&!a.optBoolean("manual")&&!a.optBoolean("deleted")){
                             if(cross)a.put("paired",true);
                             if(!t.pageSession.isEmpty())a.put("pageSession",t.pageSession);
                             if(a.optString("ref").isEmpty()&&!t.ref.isEmpty())a.put("ref",t.ref);
-                            if(a.optString("account").equals("未知账户")&&!t.account.isEmpty()){
-                                if(t.account.contains("零钱"))a.put("account","微信");
-                                else if(t.account.contains("余额"))a.put("account","支付宝");
-                                else if(cfg.optJSONArray("accounts")!=null){
-                                    JSONArray ac=cfg.optJSONArray("accounts");
-                                    for(int k=0;k<ac.length();k++){String acc=ac.getJSONObject(k).optString("n");if(!acc.isEmpty()&&t.account.contains(acc))a.put("account",acc);}
-                                }
-                            }
                             writeRow(a,true);changed();
                             if(enriched){
                                 RecognitionLog.record(app,a.optString("id"),t.channel,sameNotice?"通知更新":t.source,"已补全原账");
                                 Feedback.enriched(app,a,cfg);
                             }
                         }
-                        db.setTransactionSuccessful();followMerchant(t,a);return;
+                        db.setTransactionSuccessful();
+                        if(!t.supplementOnly||enriched)followMerchant(t,a);
+                        return;
                     }
                     conflict=true;
                 }
@@ -348,20 +394,20 @@ final class Book extends SQLiteOpenHelper {
                 db.execSQL("INSERT OR REPLACE INTO seen VALUES(?,?)",new Object[]{txnKey,now});
             }
             JSONObject rule=rule(cfg,t);if(rule!=null)t.cat=rule.optString("cat",t.cat);
-            String account=cfg.optString(t.channel.equals("微信")?"wxAccount":"aliAccount","未知账户");
-            if(t.account.contains("零钱"))account="微信";else if(t.account.contains("余额")&&!t.account.contains("余额宝"))account="支付宝";
-            else if(!t.account.isEmpty()){
-                account="未知账户";JSONArray ac=cfg.optJSONArray("accounts");if(ac!=null)for(int i=0;i<ac.length();i++){
-                    String n=ac.getJSONObject(i).optString("n");if(!n.isEmpty()&&t.account.contains(n))account=n;
-                }
-            }
+            Funding.Choice funding=Funding.resolve(cfg,t);
             if(upgrade!=null){
                 id=upgrade.getString("id");
+                if(upgrade.optBoolean("accountChosen")||
+                        !Funding.UNKNOWN.equals(upgrade.optString("account",Funding.UNKNOWN))&&
+                        !"default".equals(upgrade.optString("accountSource"))&&
+                        ("unknown".equals(funding.source)||"default".equals(funding.source)))
+                    funding=new Funding.Choice(upgrade.optString("account"),upgrade.optString("accountSource","method"));
                 if(generic(t.name)&&!generic(upgrade.optString("n"))){t.name=upgrade.optString("n");t.cat=upgrade.optString("cat",t.cat);}
                 if(t.pageSession.isEmpty())t.pageSession=upgrade.optString("pageSession");
                 if(t.ref.isEmpty())t.ref=upgrade.optString("ref");
             }
-            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",account,"note",t.account.isEmpty()?"":"支付方式 · "+t.account,"src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
+            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",funding.account,"accountSource",funding.source,"note",t.account.isEmpty()?"":"支付方式 · "+t.account,"src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
+            if(upgrade!=null&&upgrade.optBoolean("accountChosen"))row.put("accountChosen",true);
             if(t.bankNotice)row.put("bankNotice",true);
             if(t.backgroundDebit)row.put("backgroundDebit",true);
             writeRow(row,true);linkNotice(db,t,id,now);db.setTransactionSuccessful();

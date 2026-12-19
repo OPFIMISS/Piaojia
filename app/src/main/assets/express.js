@@ -3,11 +3,11 @@ function expressTop(r,t,all,actions,latest){
  const position=all.indexOf(r),date=new Date(t)
  const recent=day(t)===today()?'今天':day(t)===day(offset(Date.now(),-1))?'昨天':day(t)===day(offset(Date.now(),1))?'明天':week(t)
  const calendar='<button class="journey-date" '+act('jadeDate',day(t))+'><small>'+date.getFullYear()+'　/　'+recent+'</small><strong>'+short(t)+icon('chevron-down',16)+'</strong></button>'
- const art='<header class="seascape"><div class="head">'+calendar+'<div class="actions">'+actions+'</div></div></header>'
+ const art='<header class="seascape"><div class="head">'+homeDate(calendar,t)+'<div class="actions">'+actions+'</div></div></header>'
  const move=(step,ok)=>'<button '+act('expressStep',step)+' aria-label="'+(step===-1?'上一笔':'下一笔')+'" '+(ok?'':'disabled')+'>'+icon(step===-1?'chevron-left':'chevron-right',17)+'</button>'
  const stub='<span class="pass-stub"><span>'+icon('train-front',19)+'</span><b>'+h(r?.future?'待付':kinds[r?.kind]||'初见')+'</b><i aria-hidden="true"></i><small>'+pad(date.getMonth()+1)+pad(date.getDate())+'</small></span>'
  const title=r?(noMerchant(r)?'补充商户':r.n):'记下第一笔'
- const subtitle=r?(r.future?[planLabel(r),short(r.t)]:[r.channel||r.account,r.cat,billTime(r)]).filter(x=>x&&x!=='未知账户').join('  ·  '):'轻触添加，或导入已有账单'
+ const subtitle=r?(r.future?[planLabel(r),short(r.t)]:[paymentLabel(r),r.cat,billTime(r)]).filter(x=>x&&x!=='未知账户').join('  ·  '):'轻触添加，或导入已有账单'
  const face='<span class="pass-body"><span class="pass-merchant">'+(r?logo(r,34):icon('plus',26))+'<strong>'+h(title)+'</strong></span>'+(r?ticketAmount(r):'<span class="pass-start">晴海号</span>')+'<small>'+h(subtitle)+'</small></span>'
  const action=r?r.future?'subscription':'detail':'add'
  const card='<div class="pass-deck"><div class="pass-back"></div><button class="pass-card" '+act(action,r?.future?r.sub:r?.id)+'>'+face+stub+'</button></div>'

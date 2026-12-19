@@ -4,6 +4,36 @@ import static org.junit.Assert.*;
 import org.json.*;
 import java.time.*;
 public class TradeTest {
+    @Test public void fundingIsIndependentOfPaymentChannel()throws Exception{
+        JSONObject cfg=Book.json("aliAccount","支付宝","wxAccount","微信");
+        for(String[] row:new String[][]{
+                {"支付宝","支付方式：余额","支付宝"},{"支付宝","扣款方式\n支付宝余额","支付宝"},
+                {"支付宝","已从银行卡扣款2.00元","银行卡"},{"支付宝","支付方式：中国工商银行储蓄卡(1234)","银行卡"},
+                {"支付宝","付款方式：余额宝","未知账户"},{"支付宝","付款方式：花呗","未知账户"},
+                {"微信","通过零钱扣款2元","微信"},{"微信","使用零钱通支付","未知账户"},
+                {"微信","付款方式：银行卡+零钱","未知账户"},{"支付宝","支付方式：余额\n支付方式：银行卡","未知账户"}}){
+            Trade t=new Trade();t.channel=row[0];t.account=Funding.method(row[1]);
+            assertEquals(row[1],row[2],Funding.resolve(cfg,t).account);
+        }
+        Trade only=Trade.supplement("支付宝","支付宝","付款方式：支付宝余额",1000);
+        assertNotNull(only);assertTrue(only.supplementOnly);assertEquals(0,only.amount);
+        assertEquals("支付宝",Funding.resolve(cfg,only).account);
+        assertNull(Trade.supplement("微信","普通聊天","付款方式：零钱",1000));
+        Trade t=Trade.parse("支付宝","支付宝","已支付2.00元，余额18.00元","通知",1700);
+        assertNotNull(t);assertEquals("",t.account);
+        assertEquals("未知账户",Funding.resolve(new JSONObject(),t).account);
+        assertEquals("default",Funding.resolve(cfg,t).source);
+        JSONObject original=Book.json("account","支付宝","accountSource","default","n","书店","amt",200);
+        t.account="银行卡";
+        assertTrue(Funding.enrich(original,Funding.resolve(cfg,t)));
+        assertEquals("银行卡",original.getString("account"));assertEquals("书店",original.getString("n"));
+        t.account="余额";assertFalse(Funding.enrich(original,Funding.resolve(cfg,t)));
+        Book.put(original,"account","微信","accountChosen",true,"accountSource","default");
+        assertFalse(Funding.enrich(original,Funding.resolve(cfg,t)));
+        cfg.put("accounts",new JSONArray().put(Book.json("role","支付宝","n","日用零钱")).put(Book.json("n","招商银行")));
+        assertEquals("日用零钱",Funding.resolve(cfg,t).account);
+        t.account="招商银行借记卡(8899)";assertEquals("招商银行",Funding.resolve(cfg,t).account);
+    }
     @Test public void backgroundDebitsDoNotRequireAResultWindow(){
         for(String[] r:new String[][]{
                 {"微信","微信支付","自来水公司自动扣费2.00元","自来水公司"},

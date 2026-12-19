@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict')
 const ctx=vm.createContext({console,crypto:require('node:crypto').webcrypto,window:{},document:{querySelector:()=>null}})
-for(const f of ['base','recognition','merchants','imports','settings'])vm.runInContext(fs.readFileSync('app/src/main/assets/'+f+'.js','utf8'),ctx)
+for(const f of ['base','accounts','recognition','merchants','imports','settings'])vm.runInContext(fs.readFileSync('app/src/main/assets/'+f+'.js','utf8'),ctx)
 const parse=doc=>{ctx.doc=doc;return JSON.parse(vm.runInContext('JSON.stringify(ocrRows(doc))',ctx))}
 vm.runInContext("cfg={...cfg,rules:{'XX水利':{kind:'out',cat:'居家',match:'contains'}}}",ctx)
 assert.equal(vm.runInContext("autoCat('XX水利有限公司','out')",ctx),'居家')

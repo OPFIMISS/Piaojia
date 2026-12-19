@@ -30,11 +30,13 @@ function dayReceipt(key){
   (delta>0&&key===now?' disabled':'')+'>'+icon(arrow,19)+'</button>'
  const date='<div class="day-nav">'+turn(-1,'前一天','chevron-left')+
   '<time datetime="'+key+'" aria-live="polite">'+key.replaceAll('-','.')+'　'+week(d)+'</time>'+turn(1,'后一天','chevron-right')+'</div>'
+ const info=cfg.showLunar&&lunarInfo(d)
+ const lunar=info?'<div class="receipt-lunar">'+[info.date,info.pillars,...info.events].join(' · ')+'</div>':''
  const item=(title,value)=>'<span>'+title+'<b>'+cash(value)+'</b></span>'
  const totals='<div class="day-totals"><div><small>净支出</small>'+amount(net,net<0?'−':'')+'</div>'+
   '<span class="day-count">'+icon('receipt-text',17)+rows.length+' 笔</span></div>'+
   '<div class="day-parts">'+item('支出',paid)+item('退款',refunds)+item('收入',income)+'</div>'
- const paper='<article class="day-paper">'+date+totals+dayMerchantPrompt(rows)+'<div class="day-items">'+
+ const paper='<article class="day-paper">'+date+lunar+totals+dayMerchantPrompt(rows)+'<div class="day-items">'+
   (rows.length?'':empty('receipt','这天还没有入账的小票'))+'</div></article>'
  focusDay=key
  panel('dayReceipt',key===now?'今日小票':'当日小票',paper,

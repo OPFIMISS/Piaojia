@@ -27,7 +27,7 @@ const catDefs={
 餐饮:['utensils','#D9653E','正餐,早餐,外卖,夜宵'],饮品:['cup-soda','#B4773C','奶茶,咖啡,零食,酒水'],生鲜:['carrot','#73963E','买菜,水果,肉蛋奶,粮油'],出行:['train-front','#4787BC','地铁,公交,打车,火车,机票'],爱车:['car-front','#287997','加油,停车,保养,充电'],居家:['house','#AF705C','房租,水电,燃气,维修'],购物:['shopping-bag','#E0637D','日用品,清洁,杂货'],美护:['flower-2','#D26498','衣鞋,理发,美妆'],快递:['package','#B77931','寄件,运费,搬家'],通讯:['signal','#3E80D6','话费,宽带,流量'],数码:['laptop','#465B79','电脑,手机,配件,外设'],AI:['sparkles','#825CBB','会员,工具'],API:['code-xml','#5969BA',''],魔法:['wand-sparkles','#8E63BD',''],Steam:['gamepad-2','#324A6E','游戏,DLC,道具'],软件:['blocks','#3B8B9A','授权,云服务,域名'],娱乐:['clapperboard','#C97747','游戏,影音,演出,运动'],医疗:['heart-pulse','#DB5C64','药品,门诊,体检'],人情:['gift','#CB545C','礼物,随礼,红包'],学习:['book-open','#577C67','课程,书籍,办公'],旅行:['plane','#4692A6','住宿,门票,度假'],其他:['shapes','#758288',''],
 工资:['briefcase-business','#2D967E',''],奖金:['gem','#C78438',''],副业:['laptop','#5086B7',''],经营:['store','#368C81',''],投资:['trending-up','#BE7B41',''],红包:['gift','#D96352',''],闲置:['recycle','#4D976E',''],其他收入:['coins','#59967B',''],互转:['arrow-left-right','#5583BA',''],未分类:['shapes','#83838A','']}
 const builtOut=Object.keys(catDefs).slice(0,22),builtIn=Object.keys(catDefs).slice(22,30)
-const def={theme:'auto',defaultCurrency:'CNY',doubleOcr:true,showFortune:true,draws:{},accent:'#256BD3',bg:'clay',user:'',budget:0,limits:{},carry:false,alerts:true,accounts:[{n:'微信',initial:0},{n:'支付宝',initial:0},{n:'银行卡',initial:0},{n:'现金',initial:0}],custom:{},hidden:[],rules:{},subs:[],feedback:'mini',seconds:4,listen:true,access:true,mascot:'mint',motion:1,haptic:1,sound:false,wall:0,blur:12,shade:56,order:['accounts','recent','subs'],widget:'today',wxAccount:'未知账户',aliAccount:'未知账户'}
+const def={theme:'auto',defaultCurrency:'CNY',doubleOcr:true,showFortune:true,showHomePig:true,showLunar:true,draws:{},accent:'#256BD3',bg:'clay',user:'',budget:0,limits:{},carry:false,alerts:true,accounts:[{n:'微信',initial:0},{n:'支付宝',initial:0},{n:'银行卡',initial:0},{n:'现金',initial:0}],custom:{},hidden:[],rules:{},subs:[],feedback:'mini',seconds:4,listen:true,access:true,mascot:'mint',motion:1,haptic:1,sound:false,wall:0,blur:12,shade:56,order:['accounts','recent','subs'],widget:'today',wxAccount:'未知账户',aliAccount:'未知账户'}
 const logos=[
 ['qqmusic',/qq\s*(?:音乐|music)|豪华绿钻|绿钻(?:贵族|会员)|腾讯音乐/i,'QQ音乐','', '.png'],
 ['pinduoduo',/拼多多|多多买菜|上海寻梦信息技术|pinduoduo|\bpdd\b/i,'拼多多','', '.png'],
@@ -159,7 +159,6 @@ function theme(){
 }
 function posted(){return data.filter(r=>r.state!=='review')}
 function rowsFor(key){return posted().filter(r=>day(r.t).startsWith(key))}
-function balance(a){return a.initial+sum(posted(),r=>(r.account===a.n?(r.kind==='out'||r.kind==='move'?-r.amt:r.amt):0)+(r.kind==='move'&&r.to===a.n?r.amt:0))}
 function limitOf(key){
  if(!cfg.carry||!cfg.budget)return cfg.budget
  const d=dateOf(key+'-01');d.setMonth(d.getMonth()-1)

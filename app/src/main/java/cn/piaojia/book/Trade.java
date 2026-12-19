@@ -53,11 +53,20 @@ public final class Trade {
         String value=PaymentPage.canonical(text);
         if(PaymentPage.unsafe(value)||!PaymentPage.totals(value).isEmpty()||
                 has(value,"红包|退款|转账|收款成功|到账|付款请求|验证码|¥|金额|订单号|单号|交易号|交易流水号|优惠|即将|待付|失败|已取消|已撤销|未付款|申请|提醒|向你"))return null;
+        // Some payment notifications publish the funding line in a later update.
+        // Without the original notification key and time Book.record discards it.
+        if(value.matches("(?:付款方式|支付方式|扣款方式|扣费方式|扣款账户)[:\\s]+[^\\n,。;]{1,30}")){
+            String method=Funding.method(value);
+            if(method.isEmpty())return null;
+            Trade update=new Trade();
+            update.channel=channel;update.time=at;update.source="通知";update.supplementOnly=true;update.account=method;
+            return update;
+        }
         Payee payee=Payee.explicit(value);
         if(payee.name.isEmpty()||!has(value,"(?m)^(?:收款方|商户名称|商家名称|交易对方|收款商户|收款单位|扣费服务)"))return null;
         Trade update=new Trade();
         update.channel=channel;update.time=at;update.source="通知";update.supplementOnly=true;
-        update.payee=payee;update.name=payee.name;update.cat=category(update.name,"out");
+        update.account=Funding.method(value);update.payee=payee;update.name=payee.name;update.cat=category(update.name,"out");
         return update;
     }
     public static Trade parse(String channel,String title,String content,String source,long at){
@@ -109,8 +118,7 @@ public final class Trade {
         t.name=t.payee.name;
         if(t.name.isEmpty())t.name=channel+(refund?"退款":transfer?"互转":has(s,"红包")?"红包":has(s,"转账")?"转账":in?"收款":"支付");
         t.ref=match(s,refund?"(?:退款单号|退款流水号)[：:\\s]*([a-zA-Z\\d_\\-]{6,80})":"(?:交易单号|交易号|交易流水号|订单号|商户单号)[：:\\s]*([a-zA-Z\\d_\\-]{6,80})");
-        t.account=match(s,"(?:付款方式|支付方式|扣款方式|收款账户)[：:\\s]+([^，,。；;\\n]{1,22})");
-        if(t.account.isEmpty())t.account=match(s,"(?:使用|通过)(零钱通|零钱|银行卡|余额宝|余额)(?:支付|扣款)");
+        t.account=Funding.method(s);
         if(has(s,"红包|转账")&&!has(s,"成功|已收款|已收到|已到账|已存入|已领取|已转账"))t.pending=true;
         if(page&&t.amount==0){
             String standalone=match(s,"(?m)^\\s*(\\d{1,10}\\.\\d{2})\\s*$");

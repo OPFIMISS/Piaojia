@@ -135,7 +135,9 @@ function playPet(button){
   const greeting=hour<6?'嘘，星星还没睡。':hour<11?'早呀，今天也在。':hour<14?'午饭吃了什么？':hour<18?'伸个懒腰吧。':'晚上好，辛苦啦。'
   const voices={mint:'薄荷叶长高了一点！',peach:'今天是桃子味的。',pudding:'晃一晃，别洒啦！',star:'接住一颗星。',aqua:'咕噜，冒个泡。',ash:'我醒着呢……'}
   const voice=Object.keys(voices).find(k=>button.classList.contains(k))
-  showTalk(button,[greeting,'长按我，看今日小票',voices[voice]||'再跳一下！','再戳一下，猜谁来？'][taps-1])
+  const seasonal={'冬至':'饺子还是汤圆？我都想吃。','除夕':'最后一张小票，收好啦。','春节':'过年好，接住这份福气！','元旦':'新年第一跳！','立春':'小芽冒头啦。','中秋节':'月亮和我，谁更圆？','端午节':'粽叶里藏着什么？','夏至':'今天的阳光好长呀。','元宵节':'我可不是小汤圆。'}
+  const occasion=cfg.showLunar&&lunarInfo(Date.now())?.events.find(s=>seasonal[s])
+  showTalk(button,[seasonal[occasion]||greeting,'长按我，看今日小票',voices[voice]||'再跳一下！','再戳一下，猜谁来？'][taps-1])
  }
  button.rest=setTimeout(()=>{button.dataset.taps=0;button.classList.remove('delighted')},1500)
 }

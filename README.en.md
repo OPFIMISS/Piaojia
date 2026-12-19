@@ -4,7 +4,11 @@
 
 Piaojia turns WeChat Pay and Alipay transactions into a browsable collection of receipts. The ledger and OCR run locally. Everyday bookkeeping works offline without an account. The app interface is in Simplified Chinese.
 
-The first row shows Sketchbook, merchant receipts and Daily Piglet in the 3.9.0 development build. The download above points to the public 3.0.0 release.
+[Version 4.0.0](docs/releases/4.0.0.md) separates payment channels from funding accounts. It adds a balance preview for unassigned payments, an offline lunar calendar and a Daily Piglet shortcut. The download above points to the public 3.0.0 release.
+
+<p align="center">
+<img src="docs/images/v4-home.png" width="31%" alt="Overview"> <img src="docs/images/v4-almanac.png" width="31%" alt="Lunar calendar"> <img src="docs/images/v4-wallet.png" width="31%" alt="Wallet">
+</p>
 
 <p align="center">
 <img src="docs/images/sketchbook.png" width="31%" alt="Sketchbook"> <img src="docs/images/shop.png" width="31%" alt="Merchant receipts"> <img src="docs/images/piglet.png" width="31%" alt="Daily Piglet">
@@ -39,6 +43,12 @@ For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separ
 - Open a receipt and choose **快速补商户**. When a payment page provides a clear merchant but no verifiable amount, the suggestion stays in memory for up to ten minutes. You can also pick a recent merchant or one you paid the same amount. Confirm the name before saving.
 - Choose **自动记账 → 待补商户 → 从官方账单补商户** for extracted WeChat or Alipay CSV and XLSX statements. Piaojia checks the channel, direction, amount and transaction ID. When an ID is missing, both sides must have a single match within 90 seconds. Confirming a selection preserves the time, amount and any category you chose.
 - A screenshot can fill a missing merchant directly when the date, minute, amount and direction uniquely match a captured receipt and the channels are compatible. A time without a date can only match an unambiguous entry from today. Already named or manually edited receipts are protected.
+
+## Ledger balances
+
+Balances are calculated locally. When you use a bank card through Alipay, Alipay is the channel and the card is the funding account. A posted expense with no known funding account counts toward spending while leaving the account balances unchanged.
+
+Choose defaults in **钱包 → 默认扣款账户** for future payments that lack a funding method. Review existing payments individually in **钱包 → 待分配账户** and preview the effect on each balance before saving.
 
 ## Features
 

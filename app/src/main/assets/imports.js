@@ -21,7 +21,9 @@ function parseDate(s){
 }
 function candidate(r){
  let kind=r.kind||'out',n=String(r.n||'').trim()||'未识别商户',channel=r.channel||'',t=r.t||Date.now()
- let item={...r,currency:r.currency||'CNY',kind,n,t,channel,cat:r.cat||autoCat(n,kind),account:r.account||(channel==='微信'?cfg.wxAccount:channel==='支付宝'?cfg.aliAccount:'未知账户'),state:'posted',id:uid(),amt:Math.abs(r.amt||0),checked:true}
+ const {method,...fields}=r
+ const funding=r.account?{account:r.account,accountSource:r.accountSource||'chosen'}:resolveFunding(channel,kind,method)
+ let item={...fields,...funding,currency:r.currency||'CNY',kind,n,t,channel,cat:r.cat||autoCat(n,kind),state:'posted',id:uid(),amt:Math.abs(r.amt||0),checked:true}
  if(!r.t||!item.amt||!r.n||r.uncertain||r.kind==='move'&&(!r.to||r.account==='未知账户'))item.problem='请核对'
  if(r.skip)item.problem='已跳过'
  if(item.problem)item.checked=false
@@ -40,7 +42,7 @@ function sheetRows(cells){
  let kind=refund?'refund':move?'move':dir.includes('收入')?'in':'out'
  let skip=/交易关闭|失败|已关闭|待支付|未付款|已撤销|已取消|退款中/.test(state)
  let uncertain=/待确认|待收款|处理中|部分退款/.test(state)||(!ours&&!state)||(!refund&&!move&&!/支出|收入/.test(dir))||(move&&!get(/^转入账户/))
- result.push(candidate({t,timeUnknown:ours&&!rawTime.includes(':'),n:n||item,amt:cents(raw),kind,ref:get(refund?/退款单号|交易单号|交易订单号/:/交易单号|交易订单号|交易号/),note:[note,item!==n?item:'',ours?'':pay].filter(Boolean).join(' · '),channel:ours?pay:wx?'微信':'支付宝',account:get(/^账户$/),to:get(/^转入账户$/),cat:get(/^分类$/),subcat:get(/^子分类$/),tags:get(/^标签$/),orig:get(/^原币金额/),currency:get(/^原币$/),src:'账单',skip,uncertain}))
+ result.push(candidate({t,timeUnknown:ours&&!rawTime.includes(':'),n:n||item,amt:cents(raw),kind,ref:get(refund?/退款单号|交易单号|交易订单号/:/交易单号|交易订单号|交易号/),note:[note,item!==n?item:'',ours?'':pay].filter(Boolean).join(' · '),channel:ours?pay:wx?'微信':'支付宝',method:ours?'':pay,account:get(/^账户$/),to:get(/^转入账户$/),cat:get(/^分类$/),subcat:get(/^子分类$/),tags:get(/^标签$/),orig:get(/^原币金额/),currency:get(/^原币$/),src:'账单',skip,uncertain}))
  const entry=result[result.length-1]
  if(!ours&&entry.kind==='out'&&t&&!skip){
   const clock=/\d{1,2}:\d{2}/.test(rawTime)||/^\d{5}\.\d+$/.test(rawTime)
@@ -140,7 +142,7 @@ function ledgerRows(doc){
   const kind=/退款|退回/.test(lines[a.i]+name)||/退款成功/.test(lines[a.i-1]||'')?'refund':/\+/.test(a.raw)||/收款成功|已收款|收入|已到账/.test(lines[a.i]+' '+(a.own?'':lines[a.i-1]||''))?'in':'out'
   const skip=bad.test(lines[a.i])||(!a.own&&bad.test(lines.slice(Math.max(lo,a.i-2),Math.min(hi,a.i+2)).join('\n')))
   const uncertain=uncertainDate||!channel||!name||/已退款|退款中/.test(lines[a.i])||(!a.own&&!labelled&&!prevPaid&&!/[+\-]/.test(a.raw))
-  let item=candidate({n:name,amt:a.amt,kind,t:parseDate(localDate),timeUnknown:!localDate.includes(':'),channel,src:'截图',note:'',uncertain,skip,line:a.i})
+  let item=candidate({n:name,amt:a.amt,kind,method:hits.length===1?fundingMethod(lines):'',t:parseDate(localDate),timeUnknown:!localDate.includes(':'),channel,src:'截图',note:'',uncertain,skip,line:a.i})
   if(!skip&&(!name||uncertainDate))item.problem=!name&&uncertainDate?'核对商户和日期':!name?'核对商户':'核对日期'
   return item
  })

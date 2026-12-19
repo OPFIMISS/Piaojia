@@ -78,7 +78,7 @@ final class DebitNotice {
         if(!receipt&&!Trade.has(s,CHARGE+"(?:了)?\\s*[:为]?(?:人民币|¥|\\d)|免密支付\\s*[:¥\\d]|已支付|支付成功|付款成功"))return null;
         Trade t=charge(channel,at,totals.iterator().next(),payee(s),s);
         t.ref=Trade.match(s,"(?:交易单号|交易号|交易流水号|订单号|商户单号)[:\\s]*([a-zA-Z\\d_\\-]{6,80})");
-        t.account=Trade.match(s,"(?:付款方式|支付方式|扣款方式|扣费方式|已从|通过|使用)[:\\s]*(零钱通|零钱|余额宝|余额|银行卡|储蓄卡|信用卡|借记卡)");
+        t.account=Funding.method(s);
         return t;
     }
     static boolean bankSender(String title,String body){

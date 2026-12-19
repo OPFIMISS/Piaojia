@@ -10,12 +10,13 @@ function silkHeading(t,review){
  const near=Math.abs(+dateOf(day(t))-+dateOf(today()))<86400000*2
  const title=near?relative(t):short(t)
  const subtitle=near?week(t)+'　'+short(t):new Date(t).getFullYear()+' 年　'+week(t)
- return '<header class="head silk-heading"><button '+act('jadeDate',day(t))+'><h1 class="'+(near?'':'dated')+'">'+title+'<i>票夹</i></h1><small>'+subtitle+'</small></button><div class="actions">'+fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','记一笔','','round')+'</div></header>'
+ const main='<button '+act('jadeDate',day(t))+'><h1 class="'+(near?'':'dated')+'">'+title+'<i>票夹</i></h1><small>'+subtitle+'</small></button>'
+ return '<header class="head silk-heading">'+homeDate(main,t)+'<div class="actions">'+fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('add','plus','记一笔','','round')+'</div></header>'
 }
 function silkEntry(r,all){
  if(!r)return '<div class="silk-entry first"><button '+act('add')+'><span>记下第一笔</span><small>轻触此处开始</small></button></div>'
  const i=all.indexOf(r)
- const details=r.future?[planLabel(r),short(r.t)]:[r.cat,r.channel||r.account,billTime(r)].filter(x=>x&&x!=='未知账户')
+ const details=r.future?[planLabel(r),short(r.t)]:[r.cat,paymentLabel(r),billTime(r)].filter(x=>x&&x!=='未知账户')
  const move=(dir,can)=>'<button '+act('silkStep',dir)+' aria-label="'+(dir===-1?'上一笔':'下一笔')+'" '+(can?'':'disabled')+'>'+icon(dir===-1?'chevron-left':'chevron-right',16)+'</button>'
  const name=noMerchant(r)?'补充商户':r.n
  const browse='<div class="silk-step">'+move(-1,i>0)+'<button class="silk-step-title" '+act('latest')+' aria-label="回到最近一笔">'+(r.future?'待付':r.kind==='in'?'收入':r.kind==='refund'?'退款':r.kind==='move'?'互转':'支出')+'</button>'+move(1,i<all.length-1)+'</div>'

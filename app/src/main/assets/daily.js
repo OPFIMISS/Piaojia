@@ -107,8 +107,11 @@ const lotAvoid=[
 ]
 function hasDraw(date=today()){return !!lotBook[cfg.draws?.[date]]}
 function fortuneButton(){
- if(!cfg.showFortune)return ''
- return '<button class="lot-stamp '+(hasDraw()?'drawn':'')+'" '+act('fortune')+' aria-label="每日一签"><span>签</span></button>'
+ const pig=pigToday(),drawn=pigIndex(pig)
+ const shortcut=cfg.showHomePig===false?'':'<button class="round pig-stamp '+(drawn?'opened':'waiting')+'" '+act('dailyPig')+
+  ' aria-label="每日猪猪，'+(drawn?'查看今日贴纸':'今日待拆')+'">'+sticker(drawn?32:13)+'</button>'
+ if(!cfg.showFortune)return shortcut
+ return shortcut+'<button class="lot-stamp '+(hasDraw()?'drawn':'')+'" '+act('fortune')+' aria-label="每日一签"><span>签</span></button>'
 }
 function signResult(date){
  const index=cfg.draws[date],[grade,title,verse,task]=lotBook[index]

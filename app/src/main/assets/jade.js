@@ -19,7 +19,7 @@ function jadeDays(t,all){
 }
 function jadeFace(r){
  if(!r)return '<div class="jade-words first">'+icon('plus',31)+'<strong>记下第一笔</strong></div>'
- const desc=[r.future?planLabel(r):r.cat,r.future?short(r.t):r.channel||r.account,r.future?'':billTime(r)].filter(x=>x&&x!=='未知账户')
+ const desc=[r.future?planLabel(r):r.cat,r.future?short(r.t):paymentLabel(r),r.future?'':billTime(r)].filter(x=>x&&x!=='未知账户')
  return '<div class="jade-words">'+logo(r,40)+'<strong>'+h(noMerchant(r)?'补充商户':r.n)+'</strong>'+ticketAmount(r)+'<span>'+h(desc.join(' · '))+'</span></div>'
 }
 function jadeTop(r,t,all,review){
@@ -28,7 +28,7 @@ function jadeTop(r,t,all,review){
  const actions=fortuneButton()+btn('capture','bot','自动记账中心','','round'+(review?' dot':''))+btn('search','search','搜索','','round')
  const title='<button class="jade-date" '+act('jadeDate',day(t))+'><strong>'+short(t)+icon('chevron-down',16)+'</strong><small>'+new Date(t).getFullYear()+' 年　'+week(t)+(Math.abs(+dateOf(day(t))-+dateOf(today()))<86400000*3?' · '+relative(t):'')+'</small></button>'
  const browse='<div class="jade-browse">'+arrows(-1,idx>0)+'<div class="turntable"><button class="porcelain" '+act(!r?'add':r.future?'subscription':'detail',r?.future?r.sub:r?.id)+'><span class="dish" aria-hidden="true"></span>'+jadeFace(r)+'</button></div>'+arrows(1,idx>=0&&idx<all.length-1)+'</div>'
- return '<section class="pond"><header class="head">'+title+'<div class="actions">'+actions+'</div></header>'+browse+jadeDays(t,all)+'</section>'
+ return '<section class="pond"><header class="head">'+homeDate(title,t)+'<div class="actions">'+actions+'</div></header>'+browse+jadeDays(t,all)+'</section>'
 }
 function jadeOverview(r,m,out,inc,review,blocks,top){
  const limit=limitOf(m),net=limit-out,pct=limit?Math.max(0,Math.round(out/limit*100)):0
