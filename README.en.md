@@ -4,7 +4,7 @@
 
 Piaojia turns WeChat Pay and Alipay transactions into a browsable collection of receipts. The ledger and OCR run locally. Everyday bookkeeping works offline without an account. The app interface is in Simplified Chinese.
 
-The first row shows Sketchbook, merchant receipts and Daily Piglet in the 3.5.0 development build. The download above points to the public 3.0.0 release.
+The first row shows Sketchbook, merchant receipts and Daily Piglet in the 3.9.0 development build. The download above points to the public 3.0.0 release.
 
 <p align="center">
 <img src="docs/images/sketchbook.png" width="31%" alt="Sketchbook"> <img src="docs/images/shop.png" width="31%" alt="Merchant receipts"> <img src="docs/images/piglet.png" width="31%" alt="Daily Piglet">
@@ -45,7 +45,8 @@ For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separ
 - Review screenshots, long images, CSV and XLSX statements before import. PP-OCRv4 reads text and PP-OCRv6 Small checks uncertain results.
 - The overview shows the last seven calendar days of posted entries. The calendar shows 14 days ending today or on a selected past date, including across month and year boundaries.
 - Rank merchants by payment count or net spending. Browse receipts, see linked refunds and start a new entry from a previous payment.
-- Open **钱包 → 每日猪猪** for a daily PigHub sticker. Collect all 246 before repeats, set a home companion or decorate a receipt from the last seven days.
+- Open **钱包 → 每日猪猪** for a daily PigHub sticker. Collect all 346 before repeats, set a home companion or decorate a receipt from the last seven days.
+- Merchant rules can match a name substring, so a rule such as `XX Water → Water fee` keeps later payments from the same company in that category.
 - Automatic and manual merchant icons include QQ Music, PayPal, Pinduoduo, Taobao, JD, Railway 12306, Meituan, Ele.me and DiDi.
 - Search transactions, track category budgets, refunds and transfers. Set a default currency and record actual CNY amounts for reports.
 - Schedule phone bills, rent, utilities and subscriptions. Link an existing payment or enter the actual cost when it varies.
@@ -55,7 +56,7 @@ For bank alerts, enable **钱包 → 自动记账 → 银行短信通知** separ
 
 The ledger stays in private app storage. Imports read selected files only. LAN sync, WebDAV backups and AI providers are optional. Review content before sending an AI request. Keep your backup password safe. CSV exports are plain text.
 
-The [PigHub](https://pighub.top/#/) stickers work offline. See the [image credits](app/src/main/assets/licenses/PigHub.txt). Tapping **今日客串** requests one image from the site without sending ledger data. The separate site link opens the system browser.
+The [PigHub](https://pighub.top/#/) stickers work offline. The package includes 346 cached stickers. See the [image credits](app/src/main/assets/licenses/PigHub.txt) and the maintainable [catalog](tools/pighub-catalog.json). The project only forwards images for display and local caching. It does not represent PigHub or any image author and makes no ownership claim. Tapping **今日客串** requests one image from the site without sending ledger data. The separate site link opens the system browser.
 
 Install JDK 17 and Android SDK 36. Run `./gradlew :app:assembleDebug` or `gradlew.bat :app:assembleDebug` on Windows. Local builds use a separate signing key. Run `python tools/package-preview.py` for the offline demo.
 

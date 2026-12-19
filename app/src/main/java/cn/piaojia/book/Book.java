@@ -82,7 +82,17 @@ final class Book extends SQLiteOpenHelper {
         JSONObject r=cfg.optJSONObject("rules");
         if(r==null)return null;
         JSONObject item=r.optJSONObject(t.name);if(item!=null&&!generic(t.name)&&item.optString("kind","out").equals(t.kind))return item;
-        return null;
+        if(generic(t.name))return null;
+        String target=norm(t.name);if(target.length()<3)return null;
+        JSONObject best=null;int length=0;
+        Iterator<String> keys=r.keys();
+        while(keys.hasNext()){
+            String key=keys.next();JSONObject candidate=r.optJSONObject(key);
+            if(candidate==null||!candidate.optString("kind","out").equals(t.kind))continue;
+            String needle=norm(key);if(needle.length()<3||!target.contains(needle)||needle.length()<=length)continue;
+            best=candidate;length=needle.length();
+        }
+        return best;
     }
     private JSONObject merchantChange(JSONObject request){
         JSONObject row=getRow(request.optString("id"));

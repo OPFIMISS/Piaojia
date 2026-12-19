@@ -1,5 +1,5 @@
 function settings(){
- panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','3.6.0')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
+ panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','3.9.0')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
 }
 function merchantHelp(){
  const last=status.merchantStatus||''
@@ -124,7 +124,7 @@ function saveCat(k){
  if(commit(lines,true)){draw();categories()}
 }
 function rules(){
- panel('rules','商户记忆',hint('仅在商户名称和收支类型都匹配时生效。手动修改默认只影响这笔。')+Object.entries(cfg.rules).map(([n,k])=>row('removeRule','trash-2',n,k.cat,n)).join('')+(Object.keys(cfg.rules).length?'':empty('notebook-pen','还没有商户规则')),cap('newRule','＋ 新建规则'))
+ panel('rules','商户记忆',hint('商户名称包含规则文字时自动使用对应分类。优先使用文字最长的规则，手动修改只影响当前账单。')+Object.entries(cfg.rules).map(([n,k])=>row('removeRule','trash-2',n,k.cat+' · 包含匹配',n)).join('')+(Object.keys(cfg.rules).length?'':empty('notebook-pen','还没有商户规则')),cap('newRule','＋ 新建规则'))
 }
 function security(){
  panel('security','隐私与应用锁','<div class="rows">'+row('setPin','lock-keyhole',status.pin?'修改应用密码':'设置应用密码',status.pin?'已启用':'关闭')+(status.pin?toggle('biometric','指纹或系统生物识别',cfg.biometric,'密码始终可用')+row('cancelPin','unlock','停用应用锁',''):'')+'</div>'+(status.pin?pick('relock','离开应用后锁定',{'0':'立即','30':'30 秒','60':'1 分钟','300':'5 分钟','-1':'仅重启应用时'},cfg.relock||0):'')+'<div class="rows">'+toggle('private','遮挡多任务预览',cfg.private)+toggle('hide','隐藏金额',cfg.hide,'显示账单详情和编辑金额时请留意周围环境')+'</div>'+hint('首次安装全部关闭。应用锁使用独立数字密码，不会中断自动记账。'),cap('saveSecurity','保存'))
@@ -226,8 +226,8 @@ function settingAction(a,v,b){
  case 'unhide':setCfg({hidden:cfg.hidden.filter(k=>k!==v)});categories();break
  case 'rules':rules();break
  case 'removeRule':ask('移除商户记忆','不再为「'+v+'」自动使用这条分类规则。',()=>{delete cfg.rules[v];commit([],true);rules()},'移除');break
- case 'newRule':panel('newRule','新建商户规则',field('merchant','商户完整名称')+pick('cat','支出分类',cats(),''),cap('saveRule','保存'));break
- case 'saveRule':if(!val('merchant')||['__proto__','constructor','prototype'].includes(val('merchant')))return toast('请填写商户名称');cfg.rules[val('merchant')]={kind:'out',cat:val('cat')};commit([],true);rules();break
+ case 'newRule':panel('newRule','新建商户规则',field('merchant','商户名称或关键词','','text','例如 XX水利')+pick('cat','支出分类',cats(), '')+hint('后续商户名称包含这段文字时自动归入该分类。建议填写至少 3 个有辨识度的字。'),cap('saveRule','保存'));break
+ case 'saveRule':{let merchant=val('merchant');if(!merchant||['__proto__','constructor','prototype'].includes(merchant)||merchant.length<3)return toast('请填写至少 3 个字的商户名称');cfg.rules[merchant]={kind:'out',cat:val('cat'),match:'contains'};commit([],true);rules();break}
  case 'security':security();break
  case 'setPin':case 'cancelPin':panel('pin',a==='setPin'?'应用密码':'停用应用锁',(status.pin?field('old','原密码','','password','','inputmode="numeric"'):'')+(a==='setPin'?field('pin','新密码','','password','6 到 12 位数字','inputmode="numeric"')+field('repeat','确认密码','','password','','inputmode="numeric"'):''),cap('savePin','确认',a));break
  case 'savePin':if(v==='setPin'&&(!/^\d{6,12}$/.test(val('pin'))||val('pin')!==val('repeat')))return toast('两次输入需一致，密码为 6 到 12 位数字');bridge('pin',{old:val('old'),pin:val('pin')});break
@@ -254,7 +254,7 @@ function settingAction(a,v,b){
  case 'classify':{let r=findRow(v);aiRow=v;prepareAI('classify','名称 '+r.n+'，分类 '+cats(r.kind).join('、'));break}
  case 'askAI':working('等待 AI 回复');bridge('ask',{...requestTarget,type:aiType,text:aiPayload});break
  case 'privacy':panel('privacy','权限与数据说明',hint('账本保存在应用私有空间。备份单独加密，卸载前请主动备份。导入只访问选中的文件。截图中的时间、金额与唯一原账相符时直接补齐商户。支付窗口识图默认关闭。开启后按所选范围在本机补全商户，图像随用随清。另行同意提前识别后，可在通知前读取支付成功窗口，商户和金额最多暂存 5 秒。',true)+hint('未读到页面金额时，已有支出的商户候选只在内存中保留 10 分钟，需你确认。商户识别日志只在本机保留最近 100 条处理记录，可暂停或清空。通知记账可独立记录已完成的后台扣费。银行短信通知默认关闭，开启后只处理默认短信应用的银行交易提醒，不读取收件箱。自动记账不依赖网络。仅主动使用 WebDAV、局域网同步、AI 或 PigHub 时联网。每日猪猪内置 246 张 PigHub 图片，可离线使用。点开「今日客串」只向 pighub.top 请求图片，不发送账本内容。局域网同步仅交换账单和删除标记。系统可能限制通知内容、页面可见字段和后台运行。')+hint('如不再使用某项服务，请到对应系统设置中撤销授权。'));break
- case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>3.6.0　·　Android</small></div>'+hint('每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
+ case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>3.9.0　·　Android</small></div>'+hint('每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
  default:if(!providerAction(a,v,b))toast('暂时无法执行此操作')
  }
 }

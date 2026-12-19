@@ -7,7 +7,7 @@ const p=await b.newPage({viewport:{width:1080,height:860},locale:'zh-CN'})
 const errors=[]
 p.on('pageerror',err=>errors.push(err.message))
 await p.clock.setFixedTime(new Date(2027,0,3,12,0))
-await p.goto(pathToFileURL(path.resolve('交付/票夹-3.6.0-交互预览.html')).href)
+await p.goto(pathToFileURL(path.resolve('交付/票夹-3.9.0-交互预览.html')).href)
 await p.waitForTimeout(480)
 console.log(await p.evaluate(()=>[document.querySelector('.sketch-card')?.innerText,document.querySelectorAll('.bill').length]))
 const periods=await p.evaluate(()=>{
@@ -80,7 +80,7 @@ const collection=await p.evaluate(async()=>{
  cfg.pigDiary=original;closePanel()
  return {matched,manual:merchantLogo('QQ音乐','taobao')[0],photos:new Set(pigPhotos).size,unique:new Set(piglets.map(entry=>entry[0])).size,found,last,restored}
 })
-assert.deepEqual(collection,{matched:['qqmusic','paypal','pinduoduo','taobao','jingdong','railway12306','','tencentvideo'],manual:'taobao',photos:246,unique:246,found:[127,23,0],last:127,restored:3})
+assert.deepEqual(collection,{matched:['qqmusic','paypal','pinduoduo','taobao','jingdong','railway12306','','tencentvideo'],manual:'taobao',photos:346,unique:346,found:[127,23,0],last:127,restored:3})
 await p.locator('button[data-demo="shops"]').click({timeout:2500})
 assert.ok(await p.locator('#shop-results .shop-row').count()>0)
 await p.evaluate(()=>closePanel())

@@ -233,6 +233,11 @@ final class PaymentPage {
         // A custom-drawn amount can be invisible to accessibility. The OCR result
         // must still match the existing debit and is never used to create a bill.
         if(found.isEmpty()&&successPanel(text))return true;
+        // Some WeChat result activities expose an empty accessibility tree. The
+        // notification already supplied the amount, so a single bounded screenshot
+        // attempt is safe. VisualReceipt still has to confirm that amount and a
+        // payment-result layout before a merchant can be written.
+        if(text.trim().isEmpty()&&expected>0)return true;
         return knownResult&&(text.isEmpty()||Trade.has(text,SUCCESS+"|"+FINISH)||found.contains(expected))
              ||found.contains(expected)&&Trade.has(text,FINISH)&&(Trade.has(text,SUCCESS)||compactResult(text));
     }

@@ -104,8 +104,18 @@ function toast(msg,action='',label='',v='',ms=2600){
 }
 function getCat(k){return cfg.custom[k]||catDefs[k]||catDefs['未分类']}
 function cats(kind='out'){return [...new Set([...(kind==='in'?builtIn:builtOut),...Object.keys(cfg.custom).filter(k=>(cfg.custom[k][3]||'out')===(kind==='in'?'in':'out'))])].filter(k=>!cfg.hidden.includes(k))}
+function normalizeRuleName(name){return String(name||'').normalize('NFKC').toLowerCase().replace(/[\s（）()·\-_.]/g,'')}
+function merchantRule(name,kind='out'){
+ const direct=cfg.rules?.[name]
+ if(direct&&direct.kind===kind)return direct
+ const target=normalizeRuleName(name)
+ if(target.length<3)return null
+ return Object.entries(cfg.rules||{}).map(([key,rule])=>({key,rule,norm:normalizeRuleName(key)}))
+  .filter(item=>item.rule?.kind===kind&&item.norm.length>=3&&(target===item.norm||target.includes(item.norm)))
+  .sort((a,b)=>b.norm.length-a.norm.length)[0]?.rule||null
+}
 function autoCat(name,kind='out'){
- let rule=cfg.rules[name];if(rule&&rule.kind===kind)return rule.cat
+ let rule=merchantRule(name,kind);if(rule)return rule.cat
  if(kind==='move')return '互转'
  if(kind==='in')return /工资/.test(name)?'工资':/红包/.test(name)?'红包':'未分类'
  for(let [k,r] of [['API',/api|openrouter|硅基流动/i],['AI',/claude|chatgpt|openai|gemini|kimi|deepseek|深度求索|智谱|\bglm\b|grok|豆包|通义|千问|midjourney/i],['Steam',/steam|valve/i],['饮品',/蜜雪|奶茶|星巴克|咖啡|瑞幸|喜茶|茶姬|古茗|茶百道/],['餐饮',/肯德基|麦当劳|餐|饭店|火锅|烧烤|烤腿|汉堡|外卖|小吃|粥|面馆|包子|馄饨|粉店|食堂/],['出行',/滴滴|公交|地铁|打车|铁路|12306/],['快递',/顺丰|快递|圆通|中通/],['购物',/京东|淘宝|拼多多|售货机|便利店|百货|超市/],['医疗',/药店|药房|医院/],['娱乐',/游戏|哔哩|音乐|影院/],['软件',/github|cloudflare|icloud|域名/i],['通讯',/电信|话费|联通|中国移动|宽带|流量包/],['居家',/房租|电费|水费|燃气|物业费|自来水|国家电网|南方电网/]])if(r.test(name))return k

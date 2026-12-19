@@ -70,7 +70,7 @@ function saveBill(){
  }
  if(editIndex>=0){incoming[editIndex]={...r,checked:true,problem:'',skip:false,uncertain:false,scan:r.scan?{...r.scan,mismatch:false,issues:[],hasClock:!timeUnknown}:undefined,remember:on('remember')};if(!applyScreenshots()){checkIncoming();preview()}return}
  let remember=on('remember')&&!!n&&!['微信支付','支付宝支付','微信收款','支付宝收款','个人收款码','微信转账','支付宝转账','__proto__'].includes(n)
- if(remember)cfg.rules[n]={cat,kind:r.kind}
+ if(remember)cfg.rules[n]={cat,kind:r.kind,match:'contains'}
  if(!commit([r],remember))return
  currentId=r.id;selected=day(r.t);closePanel();page.scrollTop=0
  if(motionEnabled()&&tab===0){

@@ -357,4 +357,19 @@ public class ReceiptTest {
         lines.add(line(396,729,306,98,"¥8.60"));
         assertNull(VisualReceipt.read(lines,1080,0,true));
     }
+
+    @Test public void customDrawnResultCardUsesAppTitleAfterEmptyAccessibility(){
+        List<LocalOcr.Line> lines=new ArrayList<>(Arrays.asList(
+                line(157,84,107,44,"拼多多"),
+                line(386,281,222,40,"使用零钱支付"),
+                line(361,399,266,94,"￥4.32"),
+                line(412,519,170,39,"交易详情>"),
+                line(158,719,324,33,"开启0元下单先用后付"),
+                line(184,894,162,46,"我的账单")));
+        VisualReceipt.Result result=VisualReceipt.read(lines,994,432,false);
+        assertNotNull(result);
+        assertEquals("拼多多",result.name);
+        assertEquals(432,result.amount);
+        assertTrue(PaymentPage.canReadWindow("",false,432));
+    }
 }

@@ -524,7 +524,7 @@ public class PageService extends AccessibilityService {
                         local.getBoolean("windowEarly",false)&&(goal.earlyInFlight||!earlyIssue.isEmpty());
                     if(Build.VERSION.SDK_INT>=34&&!goal.triedVision&&(!sameScan||goal.earlyFailed)&&goal.permitsVision(local)&&candidate&&
                             (goal.visionWindow<0||goal.visionWindow==id)&&SystemClock.elapsedRealtime()>=goal.retryAfter&&
-                            (goal.step>=1||PaymentPage.matches(s,goal.amount)||PaymentPage.successPanel(s))){
+                            (goal.step>=1||s.trim().isEmpty()||PaymentPage.matches(s,goal.amount)||PaymentPage.successPanel(s))){
                         goal.visionAttempts++;goal.visionWindow=id;
                         RecognitionLog.record(this,goal.id,channel,"窗口识图",goal.visionAttempts==1?"开始本机识别":"同一支付窗口重试");
                         goal.triedVision=true;goal.visionRunning=true;goal.reason="正在核对支付窗口";

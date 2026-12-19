@@ -86,7 +86,8 @@ final class VisualReceipt {
         StringBuilder visible=new StringBuilder();
         for(LocalOcr.Line l:lines)visible.append(l.text).append('\n');
         String text=PaymentPage.canonical(visible.toString());
-        if(PaymentPage.unsafe(text)||Trade.has(text,"收款成功|已收款|退款|转账|红包|收款到账|已存入零钱|聊天信息"))
+        boolean resultCard=resultCard(text,expected);
+        if((PaymentPage.unsafe(text)&&!resultCard)||Trade.has(text,"收款成功|已收款|退款|转账|红包|收款到账|已存入零钱|聊天信息"))
             return new Analysis("已排除非付款结果图像");
         if(early&&!Trade.has(text,"支付成功|付款成功|扣款成功|交易成功"))return new Analysis("图中缺少支付成功标志");
         Set<Long> totals=PaymentPage.totals(text);
@@ -120,9 +121,26 @@ final class VisualReceipt {
             if(candidate.isEmpty())continue;
             candidates.add(candidate);
         }
+        // A custom payment surface may expose only the app name, payment method,
+        // amount and a transaction-details affordance. The app name is useful
+        // evidence when it is isolated in the upper part of that same result card.
+        if(resultCard&&candidates.isEmpty()){
+            for(LocalOcr.Line line:lines){
+                if(line.cy()>=total.cy()-w*.08f||line.cy()>w*.56f||!reliable(line,w))continue;
+                String value=PaymentPage.canonical(line.text);
+                if(Trade.has(value,"支付|付款|零钱|余额|银行卡|花呗|交易|详情|完成|成功|订单|优惠|服务|会员|下单|打开|返回"))continue;
+                Payee isolated=Payee.isolated(value);
+                if(PaymentPage.validName(isolated.name))candidates.add(isolated.name);
+            }
+        }
         Set<String> names=candidates;
         if(names.isEmpty())return new Analysis(NO_NAME);
         return names.size()==1?new Analysis(names.iterator().next(),amount):new Analysis(MULTIPLE_NAMES);
+    }
+    private static boolean resultCard(String text,long amount){
+        if(amount<=0||text.length()>900||!PaymentPage.matches(text,amount))return false;
+        if(!Trade.has(text,"交易详情|使用(?:零钱|银行卡|余额宝|余额|花呗|信用卡|储蓄卡)支付"))return false;
+        return !Trade.has(text,"确认付款|确认支付|立即付款|立即支付|待付款|待支付|输入密码|验证码|付款码|收款码|退款|转账|收款成功|已收款|聊天信息");
     }
     private VisualReceipt(){}
 }
