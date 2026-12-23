@@ -79,6 +79,36 @@ final class PaymentPage {
         Set<Long> amounts=totals(text);
         return expected>0&&amounts.size()==1&&amounts.contains(expected);
     }
+    private static final Pattern CARD_METHOD=Pattern.compile("^(?:使用|通过|已从|从)(?:零钱通?|银行卡|余额宝?|花呗|信用卡|储蓄卡|[\\p{IsHan}]{2,12}银行(?:储蓄卡|信用卡|借记卡)?(?:\\(\\d{4}\\))?)(?:自动)?(?:支付|付款|扣款|扣费)$");
+    static boolean cardMethod(String line){return CARD_METHOD.matcher(line).matches();}
+    static boolean datedCard(String text){
+        return Trade.has(text,"昨天|前天|\\d{1,2}月\\d{1,2}日|20\\d\\d[-/.年]\\d{1,2}[-/.月]\\d{1,2}|(?m)^(?:今天)?\\s*\\d{1,2}:\\d{2}");
+    }
+    // A background notice does not authorize a new image read. Accept only a current
+    // debit receipt in the existing accessibility stream, never a historical feed.
+    static String debitRecipient(String text,long expected,boolean known){
+        if(text.isEmpty()||text.length()>620||datedCard(text)||unsafe(text)||
+                Trade.has(text,"聊天|输入框|发送消息|服务使用通知|退款|红包|转账|收款成功|待扣|未扣|扣款前")||
+                !matches(text,expected))return "";
+        String[] lines=text.split("\n");
+        int method=-1;
+        for(int i=0;i<lines.length;i++){
+            if(!cardMethod(lines[i]))continue;
+            if(method>=0)return "";
+            method=i;
+        }
+        if(method<0){
+            if(!(known||successPanel(text))||!Trade.has(text,"扣款成功|扣费成功|自动扣[费款]|扣费服务|扣款服务"))return "";
+            Payee merchant=Payee.explicit(text);
+            return merchant.explicit&&validName(merchant.name)?merchant.name:"";
+        }
+        if(method+1>=lines.length||!matches(lines[method+1],expected)||
+                !Trade.has(lines[method],"扣[费款]")||
+                !(known||Trade.has(text,"(?m)^(?:微信支付(?:分)?|支付宝|扣款成功|扣费凭证)$")))return "";
+        String detail=String.join("\n",Arrays.copyOfRange(lines,method+2,lines.length));
+        Payee merchant=Payee.explicit(detail);
+        return merchant.explicit&&validName(merchant.name)?merchant.name:"";
+    }
     private static boolean compactResult(String text){
         // Some WeChat result screens expose a title, amount and Done, without a success label.
         return text.length()<=240&&Trade.has(text,"(?m)^(?:微信支付|支付宝支付|支付宝)$")&&
@@ -161,8 +191,8 @@ final class PaymentPage {
                     else if(expectPayee)payee=payee.combine(current);
                     else if(trusted||maskedName(value))isolated=isolated.combine(current);
                     previous=current;
-                    expectPayee=!skipValue&&value.matches("(?:商户名称|商家名称|收款方(?:名称|全称)?|收款商户|收款单位|交易对方|扣费服务):?");
-                    skipValue=value.matches("(?:商品说明|商品名称|商品|备注|摘要|扣费内容|付款方式|支付方式|收款方式|扣款方式|付款人|付款方|优惠|商户单号|交易单号):?");
+                    expectPayee=!skipValue&&value.matches("(?:"+Payee.RECIPIENT+"):?");
+                    skipValue=value.matches(Payee.CAPTION+"|(?:优惠|商户单号|交易单号):?");
                 }
             }else if(!text.isEmpty()){
                 previous=Payee.NONE;expectPayee=skipValue=false;

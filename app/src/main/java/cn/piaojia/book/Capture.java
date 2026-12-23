@@ -19,6 +19,7 @@ public class Capture extends NotificationListenerService {
     private void disconnect(){
         if(active!=this)return;
         active=null;bound=false;
+        ServiceNotice.clear();
         AccessState.signal(this);
         AccessState.disconnected(this);
     }
@@ -83,8 +84,7 @@ public class Capture extends NotificationListenerService {
         if(lines!=null&&(ms==null||ms.length==0)){
             int payments=0,last=0;
             for(int index=0;index<lines.length;index++){
-                if(lines[index]!=null&&(Trade.has(lines[index].toString(),"已支付|已付款|付款成功|支付成功|扣款成功|使用.{1,16}支付|通过.{1,16}扣款")||
-                        DebitNotice.actualLine(lines[index].toString()))){
+                if(lines[index]!=null&&Trade.paymentLine(lines[index].toString())){
                     payments++;last=index;
                 }
             }
@@ -101,6 +101,10 @@ public class Capture extends NotificationListenerService {
         if(text.length()>8000)return;
         Book.io.execute(()->{
             if(!Book.get(this).cfg().optBoolean("listen",true))return;
+            if(ServiceNotice.remember(channel,title,text,time)){
+                new Handler(Looper.getMainLooper()).postDelayed(()->ServiceNotice.expire(System.currentTimeMillis()),ServiceNotice.TTL);
+                return;
+            }
             Trade t=Trade.parse(channel,title,text,"通知",time);
             if(!grouped&&(t==null||t.amount==0)&&!DebitNotice.blocked(text)&&
                     !Trade.has(text,"退款|转账|红包|已到账|收款成功")){
@@ -113,6 +117,17 @@ public class Capture extends NotificationListenerService {
             }
             if(t==null||t.amount==0){
                 Trade update=Trade.supplement(channel,title,text,time);
+                // A name-only refresh may move the label from the body to Android's
+                // summary or expanded fields. Keep the original notification identity.
+                if(update==null&&!grouped&&text.length()<=500&&!DebitNotice.blocked(text)&&
+                        !Trade.has(text,"服务使用通知|退款|转账|红包|验证码|待扣|失败|取消|收款成功|内容已隐藏")){
+                    LinkedHashSet<String> details=new LinkedHashSet<>();
+                    add(details,text);
+                    for(String extra:new String[]{expanded,subText,summary,ticker}){
+                        if(extra.length()<=500&&Trade.has(extra,Payee.RECIPIENT))add(details,extra);
+                    }
+                    if(details.size()>(text.isEmpty()?0:1))update=Trade.supplement(channel,title,String.join("\n",details),time);
+                }
                 if(update!=null)t=update;
             }
             if(t==null){
@@ -120,17 +135,21 @@ public class Capture extends NotificationListenerService {
                 if(!reason.isEmpty())RecognitionLog.record(this,Book.uuid(),channel,"通知",reason);
                 return;
             }
-            if(!grouped&&t.kind.equals("out")&&t.amount>0&&!t.pending&&t.payee==Payee.NONE){
-                Payee extra=Payee.supplemental(title,ticker,t.amount,false)
-                        .combine(Payee.supplemental(title,summary,t.amount,false))
-                        .combine(Payee.supplemental(title,subText,t.amount,false));
-                if(!expanded.equals(title))extra=extra.combine(Payee.supplemental(title,expanded,t.amount,true));
-                t.payee=extra;
-                if(!extra.name.isEmpty()){
-                    t.name=extra.name;t.cat=Trade.category(t.name,t.kind);
+            if(!grouped&&t.kind.equals("out")&&t.amount>0&&!t.pending&&!t.supplementOnly){
+                Payee extra=Payee.withExtras(t,title,expanded,ticker,summary,subText);
+                if(extra!=t.payee){
+                    t.payee=extra;t.name=extra.name.isEmpty()?channel+"支付":extra.name;
+                    t.cat=Trade.category(t.name,t.kind);
                 }
             }
             t.noticeKeys=Match.noticeKeys(key,when,time,messageTime);
+            ServiceNotice.match(t,title,text);
+            if(t.payee==Payee.NONE&&"out".equals(t.kind)&&!t.supplementOnly){
+                if(grouped)t.noticeReason="合并通知的最后一笔未提供可用商户";
+                else if(Trade.has(text,Payee.RECIPIENT))t.noticeReason="通知有商户标签，未读到可靠名称";
+                else if(Trade.has(text,Payee.DESCRIPTION))t.noticeReason="通知缺少商户，已排除商品和扣费内容";
+                else t.noticeReason="通知正文和展开字段均未读到商户";
+            }
             if(!t.supplementOnly)getSharedPreferences("local",0).edit().putLong("lastNotice",System.currentTimeMillis()).apply();
             Book.get(this).record(t,key+":"+(groupedMessages&&messageTime>0?messageTime:time)+":"+t.amount+":"+t.kind+":"+t.ref);
         });

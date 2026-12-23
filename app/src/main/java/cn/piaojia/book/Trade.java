@@ -11,6 +11,8 @@ public final class Trade {
     Payee payee=Payee.NONE;
     String[] noticeKeys=new String[0];
     boolean supplementOnly,backgroundDebit,bankNotice;
+    boolean serviceMatched;
+    String serviceCandidate="",noticeReason="";
     private static final Pattern PAID_TO=Pattern.compile("(?m)^(?:微信支付[: ]*)?(?:你|您)?已(?:成功)?(?:(?:使用|通过)(?:零钱通?|余额宝?|银行卡|花呗|储蓄卡|信用卡))?(?:向|给|在)[^,。;\\n¥]{2,48}?(?:支付|付款|消费)(?:了)?\\s*[:¥]?\\s*\\d[\\d,]*(?:\\.\\d{1,2})?\\s*元");
     static final Pattern MONEY=Pattern.compile("(?:[¥￥]|人民币|CNY|RMB)\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)(?![\\d.])|(?<![0-9.,])([0-9][0-9,]*(?:\\.\\d{1,2})?)\\s*元");
     static final Pattern DIRECT=Pattern.compile("(?:实付(?:金额)?|实际(?:支付|付款)|退款金额|到账金额|收款金额|交易金额|支付金额|付款金额|转账金额|支付成功|付款成功|成功付款|已支付|已付款|已扣款|扣款成功|退款成功|收款成功|转账成功|向你付款|收款到账|红包金额|转入金额|转出金额|已到账)\\s*[:：为共]?\\s*[¥￥]?\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)(?![\\d.])");
@@ -48,11 +50,21 @@ public final class Trade {
                 &&has(text,"付款成功|扣款成功|已支付|已付款|已扣款|使用.{1,16}支付|向.{1,48}付款"))return "支付信息不完整，未生成账单";
         return "";
     }
+    static boolean paymentLine(String raw){
+        String text=PaymentPage.canonical(raw);
+        // This footer belongs to the preceding payment. Treating it as a new
+        // notification would drop the merchant header and the amount above it.
+        if(has(text,"支付成功[,。 ]*对方已收款")&&PaymentPage.totals(text).isEmpty())return false;
+        return has(text,"已支付|已付款|付款成功|支付成功|扣款成功|使用.{1,16}支付|通过.{1,16}扣款")||
+                DebitNotice.actualLine(text);
+    }
     static Trade supplement(String channel,String title,String text,long at){
-        if(!title.matches("微信".equals(channel)?"微信支付(?:助手)?":"支付宝(?:支付)?|付款成功|支付成功|扣款成功")||text.length()>500)return null;
+        if(!title.matches("微信".equals(channel)?"微信支付(?:助手|分(?:服务)?)?(?:自动扣[款费]|扣[款费])?(?:通知|凭证)?":"支付宝(?:支付)?|付款成功|支付成功|扣款成功")||text.length()>500)return null;
         String value=PaymentPage.canonical(text);
-        if(PaymentPage.unsafe(value)||!PaymentPage.totals(value).isEmpty()||
-                has(value,"红包|退款|转账|收款成功|到账|付款请求|验证码|¥|金额|订单号|单号|交易号|交易流水号|优惠|即将|待付|失败|已取消|已撤销|未付款|申请|提醒|向你"))return null;
+        Set<Long> totals=PaymentPage.totals(value);
+        if(PaymentPage.unsafe(value)||totals.size()>1||DebitNotice.blocked(value)||
+                has(value,"红包|退款|转账|收款成功|到账|付款请求|验证码|订单号|单号|交易号|交易流水号|优惠|即将|待付|失败|已取消|已撤销|未付款|申请|提醒|向你"))return null;
+        if(has(value,"¥|金额")&&(totals.isEmpty()||!has(value,Payee.SERVICE)))return null;
         // Some payment notifications publish the funding line in a later update.
         // Without the original notification key and time Book.record discards it.
         if(value.matches("(?:付款方式|支付方式|扣款方式|扣费方式|扣款账户)[:\\s]+[^\\n,。;]{1,30}")){
@@ -63,9 +75,11 @@ public final class Trade {
             return update;
         }
         Payee payee=Payee.explicit(value);
-        if(payee.name.isEmpty()||!has(value,"(?m)^(?:收款方|商户名称|商家名称|交易对方|收款商户|收款单位|扣费服务)"))return null;
+        if(payee.name.isEmpty()||!has(value,"(?m)^(?:"+Payee.RECIPIENT+")")||
+                has(value,"服务使用通知|预授权|扣款预告|签约成功|待扣款|待扣费|预计扣|将扣"))return null;
         Trade update=new Trade();
         update.channel=channel;update.time=at;update.source="通知";update.supplementOnly=true;
+        if(!totals.isEmpty())update.amount=totals.iterator().next();
         update.account=Funding.method(value);update.payee=payee;update.name=payee.name;update.cat=category(update.name,"out");
         return update;
     }
@@ -76,6 +90,7 @@ public final class Trade {
         s=PaymentPage.normalizeMoney(s);
         if("通知".equals(source)&&channel.equals("微信")&&!WX_TITLE.matcher(title).matches()&&
                 !(title.matches("微信|WeChat|微信消息|新消息|")&&has(content,"^微信(?:支付|收款助手)[：:]")))return null;
+        if(has(s,"支付成功|付款成功"))s=s.replace("对方已收款","");
         if(!page&&DebitNotice.related(s)&&!has(s,"退款|退回|已退还|退还成功|转账|红包|收款成功|已收款")){
             if(DebitNotice.blocked(s))return null;
             Trade debit=DebitNotice.wallet(channel,s,at);
@@ -130,7 +145,7 @@ public final class Trade {
     }
     private static final String LABELS=Payee.LABELS;
     static String cleanName(String raw){
-        String name=raw.replaceFirst("^[\\s：:，,·›>]+","").replaceFirst("[\\s›>]+$","")
+        String name=Payee.branch(raw).replaceFirst("^[\\s：:，,·›>]+","").replaceFirst("[\\s›>]+$","")
                 .split("\\s*(?:付款方式|支付方式|扣款方式|支付金额|付款金额|实付|交易时间|商品说明|订单号|优惠|交易单号|支付成功|付款成功|[¥￥]|返回商家|返回应用|完成$)",2)[0].trim();
         // A masked personal suffix on a merchant receipt is not part of the shop name.
         name=name.replaceFirst("(?<=[\\p{L}\\d])\\s*[（(]\\s*[*＊•]{1,6}\\s*\\p{L}{0,3}\\s*[）)]$","").trim();

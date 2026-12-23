@@ -358,6 +358,82 @@ public class ReceiptTest {
         assertNull(VisualReceipt.read(lines,1080,0,true));
     }
 
+    @Test public void cardTitleWinsOverWordmarkAndOtherCards(){
+        assertTrue(Trade.paymentLine("使用零钱支付"));
+        assertFalse(Trade.paymentLine("交易状态 支付成功，对方已收款"));
+        Trade paid=Trade.parse("微信","微信支付","初夏茶坊 | 南湖店\n使用零钱支付\n¥8.46\n交易状态 支付成功，对方已收款","通知",1000);
+        assertNotNull(paid);assertFalse(paid.pending);assertEquals("初夏茶坊|南湖店",paid.name);
+        List<LocalOcr.Line> rows=new ArrayList<>(List.of(
+                line(78,113,69,29,"SUNNY"),line(159,112,301,44,"初夏茶坊｜南湖店"),
+                line(380,312,240,44,"使用零钱支付"),line(370,424,260,91,"¥8.46"),
+                line(294,602,395,39,"支付成功，对方已收款")));
+        assertEquals("初夏茶坊|南湖店",VisualReceipt.visualName(rows,1000,846));
+        rows.get(1).disputed=true;
+        assertEquals("",VisualReceipt.visualName(rows,1000,846));
+        rows.remove(1);
+        assertEquals("",VisualReceipt.visualName(rows,1000,846));
+        rows.add(line(158,112,200,44,"North Cafe"));
+        assertEquals("North Cafe",VisualReceipt.visualName(rows,1000,846));
+        rows.add(line(406,87,165,32,"昨天 16:30"));
+        assertEquals("",VisualReceipt.visualName(rows,1000,846));
+    }
+    @Test public void receiptFieldsMustBelongToThisCard(){
+        List<LocalOcr.Line> rows=new ArrayList<>(List.of(
+                line(80,138,170,44,"扣费服务"),line(320,138,190,44,"上笔商户"),
+                line(150,282,217,44,"初夏零售"),line(383,482,234,44,"通过零钱扣款"),
+                line(369,604,260,90,"¥3.61"),line(80,864,170,44,"扣费服务"),line(320,864,210,44,"初夏便利店")));
+        assertEquals("初夏便利店",VisualReceipt.visualName(rows,1000,361));
+        rows.add(line(80,938,170,44,"服务商家"));rows.add(line(320,938,210,44,"另一家店"));
+        assertEquals("",VisualReceipt.visualName(rows,1000,361));
+        assertEquals(Payee.branch("初夏茶坊丨南湖店"),Payee.branch("初夏茶坊 | 南湖店"));
+        assertNotEquals(Payee.branch("初夏茶坊丨南湖店"),Payee.branch("初夏茶坊|北湖店"));
+    }
+    @Test public void serviceReceiptRejectsGoodsHistoryAndUnrelatedUpdates()throws Exception{
+        String body="通过零钱扣款\n¥3.61\n扣费内容\n青柠汽水";
+        Trade t=Trade.parse("微信","微信支付分",body,"通知",1000);
+        assertNotNull(t);assertEquals("微信支付",t.name);
+        assertEquals("微信支付",Trade.parse("微信","微信支付","已扣款3.61元\n青柠汽水","通知",1000).name);
+        assertEquals("初夏零售",Trade.parse("微信","微信支付分","初夏零售\n"+body,"通知",1000).name);
+        assertEquals("初夏零售",Trade.parse("微信","微信支付分",body+"\n服务商家：初夏零售","通知",1000).name);
+        assertEquals("",Payee.withExtras(t,"微信支付","青柠汽水").name);
+        assertEquals("初夏零售",Payee.withExtras(t,"微信支付","青柠汽水","扣费服务：初夏零售").name);
+        assertNull(Trade.supplement("微信","微信支付分","服务使用通知\n服务商家：初夏零售",1200));
+        assertNull(Trade.parse("微信","微信支付分","先享后付服务使用通知\n服务商家：初夏零售\n付款方式：优先从零钱自动支付","通知",1000));
+        String receipt="微信支付分\n"+body+"\n扣费服务\n初夏零售";
+        assertEquals("初夏零售",PaymentPage.debitRecipient(receipt,361,false));
+        assertEquals("",PaymentPage.debitRecipient(receipt,362,false));
+        assertEquals("",PaymentPage.debitRecipient("昨天 15:30\n"+receipt,361,true));
+        assertEquals("",PaymentPage.debitRecipient(receipt+"\n聊天信息",361,true));
+        Trade update=Trade.supplement("微信","微信支付分扣费通知","扣费服务:初夏零售\n金额:¥3.61",1200);
+        assertNotNull(update);update.noticeKeys=Match.noticeKeys("key",1000,1200);
+        org.json.JSONObject row=Book.json("n","旧标题","merchantInferred",true,"kind","out","t",1000,"channel","微信","state","posted","amt",361);
+        assertTrue(Match.canRefine(row,update));
+        assertFalse(Match.canRefine(row.put("amt",391),update));
+        assertFalse(Match.canRefine(row.put("amt",361).put("manual",true),update));
+        assertFalse(Match.canRefine(row.put("manual",false).put("merchantInferred",false),update));
+    }
+    @Test public void serviceBeforeChargeNeedsSharedOrderForAutomaticAssignment(){
+        ServiceNotice.clear();
+        String opening="「先享后付」服务使用通知\n服务商家：南湖零售\n先享服务：先选购后付款";
+        String debit="通过零钱扣款¥3.61";
+        String ref="\n服务订单号：AX11223344";
+        assertFalse(ServiceNotice.remember("微信","普通联系人",opening,1000));
+        assertTrue(ServiceNotice.remember("微信","微信支付分",opening+ref,1000));
+        Trade charge=Trade.parse("微信","微信支付",debit+ref,"通知",2000);
+        ServiceNotice.match(charge,"微信支付",debit+ref);
+        assertTrue(charge.serviceMatched);assertEquals("南湖零售",charge.name);
+        assertTrue(ServiceNotice.remember("微信","微信支付分",opening,3000));
+        charge=Trade.parse("微信","微信支付",debit,"通知",4000);
+        ServiceNotice.match(charge,"微信支付",debit);
+        assertEquals("微信支付",charge.name);assertEquals("南湖零售",charge.serviceCandidate);
+        assertTrue(ServiceNotice.remember("微信","微信支付分",opening+ref,5000));
+        charge=Trade.parse("微信","微信支付",debit,"通知",6000);
+        ServiceNotice.match(charge,"微信支付",debit+"\n服务订单号：AX11223345");
+        assertEquals("",charge.serviceCandidate);assertEquals("微信支付",charge.name);
+        charge.time+=ServiceNotice.TTL;ServiceNotice.match(charge,"微信支付",debit+ref);
+        assertEquals("微信支付",charge.name);assertEquals("",charge.serviceCandidate);
+        ServiceNotice.clear();
+    }
     @Test public void customDrawnResultCardUsesAppTitleAfterEmptyAccessibility(){
         List<LocalOcr.Line> lines=new ArrayList<>(Arrays.asList(
                 line(157,84,107,44,"拼多多"),

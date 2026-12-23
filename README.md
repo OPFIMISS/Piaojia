@@ -4,7 +4,7 @@
 
 票夹把微信、支付宝的付款结果整理成一张张可以翻看的小票。账本和文字识别留在手机上，日常记账无需注册或联网。
 
-[4.1.0 更新说明](docs/releases/4.1.0.md) · 微信和支付宝按渠道扣款，支持逐笔核对绑卡支出。更新后分别检查通知与无障碍连接。页首 APK 链接指向已公开发布的 3.0.0。
+[4.1.1 更新说明](docs/releases/4.1.1.md) · 微信支付分支持核对服务商家和扣费订单。付款卡片识别会过滤图标小字，旧账可从截图纠正商户。页首 APK 链接指向已公开发布的 3.0.0。
 
 <p align="center">
 <img src="docs/images/v4-home.png" width="31%" alt="概览与每日猪猪"> <img src="docs/images/v4-almanac.png" width="31%" alt="农历与节气"> <img src="docs/images/v4-wallet.png" width="31%" alt="钱包与资金账户">

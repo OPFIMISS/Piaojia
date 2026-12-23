@@ -147,7 +147,7 @@ final class LocalOcr implements AutoCloseable {
     }
     static Line combine(Line base,Line alt){
         if(alt.text.isEmpty()||alt.score<.68f)return base;
-        String a=normalized(base.text),b=normalized(alt.text);
+        String a=Payee.branch(normalized(base.text)),b=Payee.branch(normalized(alt.text));
         if(a.equals(b))return base.score>=alt.score?base:alt;
         // A different reading of the redacted personal suffix alone doesn't
         // make the shop name uncertain. Leave branch names and digits intact.

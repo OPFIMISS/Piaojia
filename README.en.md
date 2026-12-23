@@ -4,7 +4,7 @@
 
 Piaojia turns WeChat Pay and Alipay transactions into a browsable collection of receipts. The ledger and OCR run locally. Everyday bookkeeping works offline without an account. The app interface is in Simplified Chinese.
 
-[Version 4.1.0](docs/releases/4.1.0.md) groups payments by wallet, adds a review for older card payments and checks both capture services after an update. The download above points to the public 3.0.0 release.
+[Version 4.1.1](docs/releases/4.1.1.md) matches WeChat Pay Score service notices to charges by order ID, filters logo text on payment cards and lets you correct a merchant from a screenshot. The download above points to the public 3.0.0 release.
 
 <p align="center">
 <img src="docs/images/v4-home.png" width="31%" alt="Overview"> <img src="docs/images/v4-almanac.png" width="31%" alt="Lunar calendar"> <img src="docs/images/v4-wallet.png" width="31%" alt="Wallet">

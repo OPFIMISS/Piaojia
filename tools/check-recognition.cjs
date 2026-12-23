@@ -7,6 +7,12 @@ assert.equal(vm.runInContext("autoCat('XX水利有限公司','out')",ctx),'居�
 assert.equal(vm.runInContext("autoCat('XX水利有限公司营业部','out')",ctx),'居家')
 const input=lines=>({type:'image',width:1080,lines:lines.map((s,i)=>({parts:Array.isArray(s)?s:[s],y:150+i*76,h:44}))})
 const bills=rows=>rows.map(r=>[r.n,r.amt])
+const card=input(['微信支付',['扣费服务','上笔商户'],'查看订单详情','昨天 10:41',['SUNNY','初夏茶坊丨南湖店'],'使用零钱支付','¥8.46',['交易状态','支付成功，对方已收款'],'昨天 10:43',['扣费服务','后笔商户']])
+card.lines[4].boxes=[{x:84,w:65,h:37,p:99,min:99},{x:170,w:340,h:44,p:97,min:83}]
+const tea=parse(card)
+assert.deepEqual(bills(tea),[['初夏茶坊|南湖店',846]])
+assert.equal(tea[0].scan.issues.length,0)
+assert.deepEqual(bills(parse(input(['微信支付','先享后付服务使用通知',['服务商家','上笔商户'],'查看服务使用详情','通过零钱扣款','¥3.61',['服务商家','初夏零售'],['扣费内容','先购后付']]))),[['初夏零售',361]])
 for(const file of process.argv.slice(2)){
  const doc=JSON.parse(fs.readFileSync(file,'utf8')),rows=parse(doc)
  console.log(file,rows.map(r=>[r.n,r.amt,r.problem,new Date(r.t).toLocaleTimeString()]))

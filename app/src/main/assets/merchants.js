@@ -19,7 +19,7 @@ function merchantOutcome(id){
  const draft=bridge('merchantDraft',{id}).n
  const events=draft?[]:readLog().events.filter(e=>e.id===id)
  if(!draft&&!events.length)return ''
- const reason=draft?'支付页读到一个商户，金额未能核对':events[events.length-1].reason
+ const reason=draft?'有一个商户候选，请核对后保存':events[events.length-1].reason
  return '<button class="merchant-outcome" '+act(draft?'quickMerchant':'recognitionLog',id)+'><span>'+
   h(reason)+'</span><b>'+(draft?'核对':'看日志')+icon('chevron-right',14)+'</b></button>'
 }
@@ -37,7 +37,7 @@ function quickNames(target){
  }
  if(native){
   const name=bridge('merchantDraft',{id:target.id}).n
-  if(name)add(name,'支付页候选 · 未读到页面金额，请核对')
+  if(name)add(name,target.backgroundDebit?'近期服务通知 · 订单未核实':'支付页候选 · 金额未核实')
  }
  const recent=data.filter(b=>!b.deleted&&!b.future&&b.state!=='review'&&b.t<target.t&&target.t-b.t<120*86400000&&
   b.kind===target.kind&&b.channel===target.channel&&merchantName(b))

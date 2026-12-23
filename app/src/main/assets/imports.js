@@ -183,10 +183,10 @@ function scanChannelMatches(b,r){
 // A screenshot can refine a receipt without becoming a second transaction.
 // Compare local calendar minutes. A missing date is usable only for a unique match today.
 function screenshotPlan(){
- const byClock=new Map(),hits=new Map(),blocked=new Set(),existing=new Set(),matches=[]
+ const byClock=new Map(),hits=new Map(),blocked=new Set(),existing=new Set(),matches=[],corrections=[]
  const key=r=>[r.kind,r.amt,clock(r.t)].join('|')
  const add=(map,k,v)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(v)}
- if(!incoming.some(r=>r.scan?.hasClock))return {matches,blocked,existing}
+ if(!incoming.some(r=>r.scan?.hasClock))return {matches,blocked,existing,corrections}
  for(const b of data){
   if(!b.deleted&&!b.future&&!b.timeUnknown&&b.amt&&b.t)add(byClock,key(b),b)
  }
@@ -207,14 +207,19 @@ function screenshotPlan(){
      r.scan.choices?.length>1||r.scan.mismatch||b.state!=='posted'||r.kind==='move'||!merchantName(r)||r.n.length>80)continue
   if(noMerchant(b))matches.push({bill:b,source:r})
   else if(merchantName(b)&&merchantName(b).toLowerCase()===merchantName(r).toLowerCase())existing.add(r)
+  else if(!b.manual&&canCorrectMerchant(b)&&b.channel===r.channel&&!issues.length)corrections.push(b.id)
  }
- return {matches,blocked,existing}
+ return {matches,blocked,existing,corrections}
 }
 let scanBlocked=new Set()
 function applyScreenshots(target=''){
  if(!incoming.some(r=>r.scan?.hasClock))return false
  load()
- const {matches,existing}=screenshotPlan()
+ const {matches,existing,corrections}=screenshotPlan()
+ if(!target&&incoming.length===1&&corrections.length===1){
+  merchantPreview(corrections[0])
+  return true
+ }
  const exact=matches.filter(m=>!target||m.bill.id===target)
  if(target&&(exact.length!==1||incoming.length!==1))return false
  if(!exact.length&&!existing.size)return false
@@ -330,24 +335,31 @@ function readImport(payload){
  preview()
  if(fail)toast(fail+' 个文件未识别，已保留其他结果')
 }
+function canCorrectMerchant(r){
+ return !!r&&!r.deleted&&!r.future&&r.state==='posted'&&r.kind==='out'&&
+  ['通知','页面'].includes(r.src)&&!!merchantName(r)&&!noMerchant(r)
+}
 function merchantPreview(id){
  const target=findRow(id);fillTarget=id
- if(!target||!noMerchant(target)){clearScans();closePanel();return toast('这笔账已变更')}
+ const correction=canCorrectMerchant(target)
+ if(!target||!noMerchant(target)&&!correction){clearScans();closePanel();return toast('这笔账已变更')}
  incoming=incoming.filter(r=>!r.skip&&r.amt===target.amt&&r.kind===target.kind&&scanChannelMatches(target,r)&&
-  (!r.scan||r.scan.issues.includes('日期')||day(r.t)===day(target.t))&&!r.scan?.issues?.includes('金额')&&
+  (!r.scan||r.scan.issues.includes('日期')||day(r.t)===day(target.t)||
+   correction&&r.scan.relative&&r.scan.hasClock&&clock(r.t)===clock(target.t))&&!r.scan?.issues?.includes('金额')&&
   r.n&&r.n!=='未识别商户'&&!/^(微信|支付宝)(支付|收款)?$/.test(r.n))
  incoming=incoming.flatMap(r=>[...new Set([r.n,...(r.scan?.choices||[])])].map(n=>n===r.n?r:{...r,n,cat:autoCat(n,r.kind)}))
  const clean=incoming.length===1&&!incoming[0].scan?.issues?.some(k=>k==='商户'||k==='时间')&&
   (!incoming[0].scan?.hasClock||Math.abs(incoming[0].t-target.t)<180000||incoming[0].scan.issues.includes('日期'))
  const index=clean?0:-1
- merchantPick={mode:'name',index,items:incoming,target:{...target}}
- const choices=incoming.map((r,i)=>merchantChoice(i,r.n,[r.scan?.hasClock?clock(r.t):'',r.scan?.issues?.includes('商户')?'请核对名称':r.cat].filter(Boolean).join(' · '),r,i===index)).join('')
+ merchantPick={mode:'name',index,items:incoming,target:{...target},correction}
+ const choices=incoming.map((r,i)=>merchantChoice(i,r.n,[r.scan?.hasClock?clock(r.t):'',r.scan?.relative&&day(r.t)!==day(target.t)?'截图使用相对日期，请核对':r.scan?.issues?.includes('商户')?'请核对名称':r.cat].filter(Boolean).join(' · '),r,i===index)).join('')
  const header='<div class="payee-head"><span>'+icon('receipt-text',21)+h(target.channel)+' · '+h(day(target.t))+' '+h(billTime(target))+'</span><b>'+cash(target.amt)+'</b></div>'
  const current=clean?incoming[0].n:''
  const input=field('payeeName','商户名称',current,'text','选择候选或直接填写','maxlength="80"')
- panel('fillMerchant','补充商户',header+
+ panel('fillMerchant',correction?'纠正商户':'补充商户',header+
+  (correction?hint('原商户「'+target.n+'」'):'')+
   (choices?section('同金额的商户')+'<div class="rows" role="radiogroup">'+choices+'</div>':hint('没有找到金额一致的商户，请手动填写或换一张截图。',true))+
-  (native&&incoming.some(r=>r.scan?.key)?'<div id="scanEvidence" class="scan-evidence"></div>':'')+input+hint('仅更新这笔，保留原时间、金额和已选分类。')+
+  (native&&incoming.some(r=>r.scan?.key)?'<div id="scanEvidence" class="scan-evidence"></div>':'')+input+hint(correction?'确认后只改这笔的商户名称。':'仅更新这笔，保留原时间、金额和已选分类。')+
   '<div class="rows">'+row('fillPhoto','images','重新选择截图','',id)+'</div>',payeeFooter())
  const save=$('[data-a=savePayee]',layer)
  if(native&&clean&&incoming[0].scan?.key)requestEvidence(incoming[0].scan)
@@ -379,14 +391,18 @@ function savePayee(){
  }
  load()
  const row=findRow(target.id)
- if(!row||!noMerchant(row)||row.amt!==target.amt||row.kind!==target.kind||row.channel!==target.channel||row.t!==target.t||
+ const correcting=state.correction&&state.mode==='name'
+ if(!row||(correcting?!canCorrectMerchant(row)||row.n!==target.n||row.updated!==target.updated:!noMerchant(row))||
+    row.amt!==target.amt||row.kind!==target.kind||row.channel!==target.channel||row.t!==target.t||
     (r&&(row.amt!==r.amt||row.kind!==r.kind||!scanChannelMatches(row,r)))||
     (isExisting&&!findMerchantTargets(r).some(x=>x.id===row.id))){
   resume(false);return toast('原账已变更，请重新核对')
  }
- const updated={...row,n:name,cat:row.categoryChosen||row.cat&&row.cat!=='未分类'?row.cat:autoCat(name,row.kind),manual:true}
+ if(correcting&&name===row.n)return toast('商户名称没有变化')
+ const updated={...row,n:name,cat:correcting||row.categoryChosen||row.cat&&row.cat!=='未分类'?row.cat:autoCat(name,row.kind),manual:true,merchantInferred:false}
  if(native){
-  const ack=bridge('saveMerchant',{id:row.id,updated:row.updated||0,amt:row.amt,channel:row.channel,t:row.t,kind:row.kind,n:name,cat:updated.cat})
+  const ack=bridge('saveMerchant',{id:row.id,updated:row.updated||0,amt:row.amt,channel:row.channel,t:row.t,kind:row.kind,n:name,cat:updated.cat,
+    ...(correcting?{previousName:target.n}:{})})
   if(!ack.saved){load();resume(false);return toast('原账已变更，请重新核对')}
   load()
  }else if(!commit([updated]))return

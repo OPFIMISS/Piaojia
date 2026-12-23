@@ -15,7 +15,8 @@ final class WindowReader {
     static final String TOO_SOON="系统限制了连续识图";
     static boolean transientFailure(String reason){
         return VisualReceipt.BLANK.equals(reason)||VisualReceipt.NO_TOTAL.equals(reason)||
-                VisualReceipt.NO_NAME.equals(reason)||BUSY.equals(reason)||TOO_SOON.equals(reason);
+                VisualReceipt.NO_NAME.equals(reason)||VisualReceipt.ICON_ONLY.equals(reason)||
+                VisualReceipt.DISPUTED.equals(reason)||BUSY.equals(reason)||TOO_SOON.equals(reason);
     }
     interface Reply { void accept(VisualReceipt.Result name,String reason); }
     private static final ExecutorService cpu=Executors.newSingleThreadExecutor();

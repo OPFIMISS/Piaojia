@@ -2,9 +2,9 @@
 // heading, never to each decimal string on the screen.
 const scanDate=/(?:20\d{2}[年/.\-]\d{1,2}[月/.\-]\d{1,2}|\d{1,2}[月/]\d{1,2})(?:日\s*|\s+)?(?:\d{1,2}:\d{2}(?::\d{2})?)?|(?:今天|昨天|前天)(?:\s*\d{1,2}:\d{2})?/
 const scanTime=/^(?:上午|下午|晚上|中午|凌晨)?\s*(\d{1,2}):(\d{2})(?::\d{2})?$/
-const scanLabel=/^(?:扣费服务|收款方(?:全称|名称)?|商家(?:名称|全称|简称)|商户(?:名称|全称|简称)|(?:商家|商户)(?=[:\s]|$)|收款商户|扣款商户|收款商家|交易对方|对方名称|收款人|付款方|付款人|服务提供方|收款单位)(?!式|单号|订单|编号|账户|账号|姓名|信息|详情|助手|服务|备注|优惠)\s*:?\s*(.*)$/
-const scanOther=/^(?:商品(?:名称|说明|详情)?|备注|摘要|扣费内容|付款方式|支付方式|扣款方式|收款方式|商户单号|商户订单号|交易单号|订单号|交易编号|银行账户|付款账户|收款账户|优惠信息|服务说明|付款金额|头像|图标|图片|按钮|广告|营销|推荐|活动|会员权益)/
-const splitCaption=/^(?:商品(?:名称|说明|详情)?|备注|摘要|扣费内容|付款方式|支付方式|扣款方式|收款方式|付款方|付款人|订单号|商户单号|商户订单号|交易单号):?$/
+const scanLabel=/^(?:(?:服务商家|服务商户|扣费服务|扣款服务|扣费商家|扣款商家|扣费商户|代扣商户)(?:名称)?|收款方(?:全称|名称)?|商家(?:名称|全称|简称)|商户(?:名称|全称|简称)|(?:商家|商户)(?=[:\s]|$)|收款商户|扣款商户|收款商家|交易对方|对方名称|收款人|付款方|付款人|服务提供方|收款单位)(?!式|单号|订单|编号|账户|账号|姓名|信息|详情|助手|服务|备注|优惠)\s*:?\s*(.*)$/
+const scanOther=/^(?:商品(?:名称|说明|详情)?|备注|摘要|扣[费款]内容|服务内容|服务名称|先享服务|付款方式|支付方式|扣款方式|收款方式|商户单号|商户订单号|交易单号|订单号|交易编号|银行账户|付款账户|收款账户|优惠信息|服务说明|付款金额|头像|图标|图片|按钮|广告|营销|推荐|活动|会员权益)/
+const splitCaption=/^(?:商品(?:名称|说明|详情)?|备注|摘要|扣[费款]内容|服务内容|服务名称|先享服务|付款方式|支付方式|扣款方式|收款方式|付款方|付款人|订单号|商户单号|商户订单号|交易单号):?$/
 function scanDirection(s,income){
  return income?!/^(?:收款人|收款方|收款单位)/.test(s):!/^付款[人方]/.test(s)
 }
@@ -26,6 +26,10 @@ function scanLines(doc){
    let s=scanText(part),box=line.boxes?.[j]
    if(!s)continue
    // Left-aligned logos often decode as "m", a glyph, or two tiny words.
+    const next=line.boxes?.[j+1]
+    if(j===0&&box&&next&&box.x<doc.width*.12&&box.x+box.w<=doc.width*.15&&box.w<=doc.width*.085&&
+      next.x>=doc.width*.135&&next.x<doc.width*.27&&next.x>=box.x+box.w&&next.w>=doc.width*.067&&
+      !/^[¥+\-\d.]+$/.test(s)&&!scanLabel.test(s)&&!scanOther.test(s))continue
    if(line.parts.length>1&&box&&box.w<doc.width*.088&&box.x<doc.width*.22&&
       !/^[日月元向在于支出收入余额技商户可付扣款至给]$/.test(s)&&
       (box.h<line.h*.72||s.length===1)&&!/^[¥+\-\d]$/.test(s))continue
@@ -44,7 +48,8 @@ function scanLines(doc){
   if(line.y!=null&&doc.width&&line.y<doc.width*.074&&line.h<doc.width*.053&&!/银行|账户|尾号|支出|收入|商户/.test(s)&&
     (/\d{1,2}:\d{2}|KB\/S|MB\/S|[0-9]G\b/i.test(s)||!/[一-龥¥]/.test(s)))continue
   if(line.y!=null&&doc.width&&line.y<doc.width*.19&&/微信支付|^支付宝/.test(s)&&!/\d/.test(s))s=s.includes('微信支付')?'微信支付':'支付宝'
-  rows.push({y:line.y??index*52,h:line.h||0,parts,boxes,s,index})
+  const logoOnly=boxes.length===1&&boxes[0]&&boxes[0].x<doc.width*.12&&boxes[0].x+boxes[0].w<=doc.width*.15&&boxes[0].w<=doc.width*.085
+  rows.push({y:line.y??index*52,h:line.h||0,parts,boxes,s,index,logoOnly})
  }
  return rows
 }
@@ -69,7 +74,7 @@ function receiptFragments(rows){
  return result
 }
 function scanName(s){
- let n=scanText(s)
+ let n=scanText(s).replace(/([A-Za-z0-9一-龥])\s*[丨｜│|]\s*(?=[A-Za-z0-9一-龥])/g,'$1|')
  if(scanPaid.test(n)||scanOther.test(n)||/^(?:付款方|付款人|收款方式|支付成功|交易成功|式[: ]|成功$|失败$|完成$|微信支付凭证)|^\(?\s*[*•]{1,6}\s*[a-zA-Z\u3400-\u9fff]{0,3}\s*\)?$/.test(n))return ''
  n=n.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[\s:>›»→]+$/g,'').replace(/^(?:[a-zA-Z]|支付)\s+(?=[一-龥]{2,})/,'')
  n=n.replace(/([a-zA-Z0-9一-龥])\s*\(\s*[*＊•]{1,6}\s*[A-Za-z一-龥]{0,3}\s*\)$/,'$1').trim()
@@ -221,10 +226,12 @@ function receiptTime(rows,from,to,width){
   if(hour<24&&+m[2]<60)dateText+=' '+pad(hour)+':'+m[2]
  }
  let t=parseDate(dateText)
- return {t:t||+dateOf(today()),missingDate:missing||!t,hasClock:!!t&&dateText.includes(':'),weak}
+ const relative=rows.slice(from,to).some(r=>/^(今天|昨天|前天)/.test(r.s))
+ return {t:t||+dateOf(today()),missingDate:missing||!t,hasClock:!!t&&dateText.includes(':'),relative,weak}
 }
 function cardName(rows,start,anchor,limit,money,income){
  let header=null
+ const method=/^(?:使用|通过|已从|从).{1,30}(?:支付|付款|扣款|扣费)/.test(rows[anchor].s)
  const labels=new Map()
  const pick=(i,value)=>{
   const row=rows[i],next=i+1<limit?rows[i+1]:null
@@ -241,7 +248,7 @@ function cardName(rows,start,anchor,limit,money,income){
   const weak=fields.some(r=>r.boxes.some(b=>b&&(b.p<88||b.min<50||b.disputed)))
   return {name,row,weak}
  }
- for(let k=start;k<limit;k++){
+ for(let k=method?Math.max(start,anchor-1):start;k<limit;k++){
   let row=rows[k],s=row.s,m=s.match(scanLabel)
   if(m&&scanDirection(s,income)&&!(k>start&&splitCaption.test(rows[k-1].s))){
    const i=m[1]?k:k+1
@@ -250,11 +257,11 @@ function cardName(rows,start,anchor,limit,money,income){
    if(field&&!/^(?:单号|编号|信息$|服务$)/.test(field.name))labels.set(field.name,field)
   }
  }
- const order=money===anchor-1?[money-1,money-2]:money>anchor+1?[money-1,anchor+1,anchor-1,money+1,anchor-2,anchor-3]:[anchor-1,anchor-2,anchor-3,anchor-4,money+1,money-1,money-2,anchor+1]
+ const order=method?[anchor-1]:money===anchor-1?[money-1,money-2]:money>anchor+1?[money-1,anchor+1,anchor-1,money+1,anchor-2,anchor-3]:[anchor-1,anchor-2,anchor-3,anchor-4,money+1,money-1,money-2,anchor+1]
  for(const i of order){
   if(i<start||i>=limit)continue
   const row=rows[i]
-  if(scanDetail.test(row.s)||scanLabel.test(row.s)||scanExcluded.test(row.s)||scanOther.test(row.s)||
+  if(row.logoOnly||scanDetail.test(row.s)||scanLabel.test(row.s)||scanExcluded.test(row.s)||scanOther.test(row.s)||
      scanPaid.test(row.s)||i>start&&splitCaption.test(rows[i-1].s))continue
   let found=pick(i,row.s)
   if(!found)continue
@@ -297,12 +304,12 @@ function receiptRows(doc,rows){
    let s=rows[k].s
    if(scanTime.test(s)||scanDate.test(s)){start=k;break}
    if(detail&&k===a-1)continue
-   if(scanDetail.test(s)||receiptAmount(rows[k],doc.width)){start=k+1;break}
+   if(/服务使用通知|查看服务使用详情|我的微信支付分/.test(s)||scanDetail.test(s)||receiptAmount(rows[k],doc.width)){start=k+1;break}
   }
   for(let k=a+1;k<next;k++){
    const s=rows[k].s
-   if(/查看订单详情|查看详情|我的账单/.test(s)){end=k;break}
-   if(j+1<anchors.length&&(scanTime.test(s)||scanDate.test(s))){end=k;break}
+    if(/查看订单详情|查看交易详情|查看详情|我的账单|服务使用通知/.test(s)){end=k;break}
+   if((feed||j+1<anchors.length)&&(scanTime.test(s)||scanDate.test(s))){end=k;break}
   }
   let picks=[]
   if(detail)picks.push({...receiptAmount(rows[a-1],doc.width),i:a-1})
@@ -334,7 +341,7 @@ function receiptRows(doc,rows){
   const skip=rows.slice(a,end).some(r=>scanFailed.test(r.s))
   let item=candidate({n:merchant.name,amt:unresolved?0:best.amt,kind,t:time.t,channel,method:fundingMethod(rows.slice(detail?start:a,end).map(r=>r.s)),src:'截图',note:'',uncertain:!!issues.length,skip,line:best.row.index})
   if(!skip&&issues.length)item.problem='核对'+issues.join('、')
-  item.scan={key:doc.key,amountY:best.row.y,merchantY:merchant.row?.y||0,issues,hasClock:time.hasClock,choices:merchant.choices}
+  item.scan={key:doc.key,amountY:best.row.y,merchantY:merchant.row?.y||0,issues,hasClock:time.hasClock,relative:time.relative,choices:merchant.choices}
   results.push(item)
  }
  return results.length?results:null

@@ -38,7 +38,7 @@ public class PageService extends AccessibilityService {
     private int windowId=-1;
     private boolean leftResult=true;
     private volatile boolean enabled;
-    private Pending pending;
+    private Pending pending,background;
     private PaymentPage.Hint hint;
     private Payee unpriced=Payee.NONE;
     private String unpricedPackage="";
@@ -121,6 +121,9 @@ public class PageService extends AccessibilityService {
             stopped=deferred;deferred=null;main.removeCallbacks(discardDeferred);
         }
         PageService service=active;
+        if(service!=null&&service.background!=null&&ids.contains(service.background.id)){
+            stopped=service.background;service.background=null;
+        }
         if(service!=null&&service.pending!=null&&ids.contains(service.pending.id)){
             stopped=service.pending;service.pending=null;service.h.removeCallbacks(service.followUp);
             if(stopped.earlyInFlight){service.earlyGeneration++;service.earlyRunning=false;}
@@ -140,6 +143,36 @@ public class PageService extends AccessibilityService {
     static void resolved(Context context,String id,String message){
         MerchantDraft.forget(id);
         main.post(()->{cancelMatching(Collections.singleton(id));note(context,message);});
+    }
+    static void awaitDebit(String id,String channel,long amount,long stamp){
+        main.post(()->{
+            PageService s=active;
+            if(s==null||!s.enabled||!bound||amount<=0||System.currentTimeMillis()-stamp>=12000)return;
+            String pkg="微信".equals(channel)?Capture.WX:Capture.ALI;
+            Pending watch=new Pending(id,pkg,amount,stamp,true);
+            s.background=watch;
+            s.h.postDelayed(()->{
+                if(s.background!=watch)return;
+                s.background=null;
+                RecognitionLog.record(s,id,channel,"后台扣费","未收到可核对的扣费凭证，保留原账");
+            },Math.max(1,stamp+12000-System.currentTimeMillis()));
+        });
+    }
+    private boolean readDebit(String target,String text,boolean known){
+        Pending watch=background;
+        if(watch==null||!watch.live()||!watch.pkg.equals(target))return false;
+        String name=PaymentPage.debitRecipient(text,watch.amount,known);
+        if(name.isEmpty())return false;
+        background=null;
+        String channel=Capture.channel(target);
+        remember(channel,watch.amount,"out","",name);
+        String session=lastSession;
+        Book.io.execute(()->{
+            String issue=Book.get(this).fillMerchant(watch.id,channel,watch.amount,name,session,false);
+            RecognitionLog.record(this,watch.id,channel,issue.isEmpty()?"已补全":"未覆盖",
+                    issue.isEmpty()?"已从同额扣费凭证补全商户":issue);
+        });
+        return true;
     }
     static void observe(Context ctx,String id,String channel,long amount,long stamp,boolean fromNotice){
         if(amount<=0||System.currentTimeMillis()-stamp>=12000){
@@ -215,7 +248,7 @@ public class PageService extends AccessibilityService {
         });
     }
     private void reset(){
-        h.removeCallbacksAndMessages(null);queued=false;pending=null;hint=null;fragments.reset();expireUnpriced.run();
+        h.removeCallbacksAndMessages(null);queued=false;pending=background=null;hint=null;fragments.reset();expireUnpriced.run();
         earlyGeneration++;earlyRunning=false;earlyWindow=-1;earlyAt=0;failedEarlyAt=0;earlyPackage="";earlyIssue="";
         lastKey="";lastSession="";classPackage="";windowClass="";windowId=-1;leftResult=true;
     }
@@ -468,6 +501,7 @@ public class PageService extends AccessibilityService {
             }
             String s=screen.text();
             boolean known=screen.resultResource||target.equals(classPackage)&&windowId==id&&SystemClock.elapsedRealtime()-classAt<14000&&PaymentPage.resultClass(windowClass);
+            if(goal==null&&readDebit(target,s,known))return;
             boolean success=Trade.has(s,PaymentPage.SUCCESS);
             if(!screen.merchantFields.isEmpty()&&(known||PaymentPage.successPanel(s))&&!PaymentPage.unsafe(s)){
                 for(String value:screen.merchantFields)
@@ -544,6 +578,7 @@ public class PageService extends AccessibilityService {
                             if(!goal.acceptsWindow(id)){goal.reason="已切换支付窗口，跳过先前图像";return;}
                             if(!permitsWindow(false)||!goal.permitsVision(local)){goal.reason="支付窗口识图已暂停";return;}
                             if(result!=null&&result.amount==goal.amount){
+                                RecognitionLog.record(this,goal.id,channel,"窗口识图",result.evidence);
                                 remember(channel,goal.amount,"out","",result.name);complete(goal,result.name,true);
                             }
                             else{
@@ -662,7 +697,7 @@ public class PageService extends AccessibilityService {
             PaymentPage.Hint value=new PaymentPage.Hint(target,result.name,result.amount,now,true);
             if(watch!=null){
                 if(paired&&watch.permitsVision(local)&&value.finishesFor(watch.pkg,watch.amount,watch.stamp,System.currentTimeMillis())){
-                    RecognitionLog.record(this,watch.id,Capture.channel(target),"提前识图","已核对窗口与原账金额");
+                    RecognitionLog.record(this,watch.id,Capture.channel(target),"提前识图",result.evidence);
                     remember(Capture.channel(target),result.amount,"out","",result.name);
                     complete(watch,result.name,true);
                     return;
@@ -695,7 +730,7 @@ public class PageService extends AccessibilityService {
         String session=lastSession;
         local.edit().putLong("lastPage",System.currentTimeMillis()).apply();
         Book.io.execute(()->{
-            String issue=Book.get(this).fillMerchant(watch.id,Capture.channel(watch.pkg),watch.amount,name,session);
+            String issue=Book.get(this).fillMerchant(watch.id,Capture.channel(watch.pkg),watch.amount,name,session,vision);
             String reason=issue.isEmpty()?(vision?"已从支付窗口识图补全商户":"已从支付页补全商户"):issue;
             RecognitionLog.record(this,watch.id,Capture.channel(watch.pkg),issue.isEmpty()?"已补全":"未覆盖",reason);
             note(this,reason);

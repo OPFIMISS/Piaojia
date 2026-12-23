@@ -7,7 +7,7 @@ const p=await b.newPage({viewport:{width:1080,height:860},locale:'zh-CN'})
 const errors=[]
 p.on('pageerror',err=>errors.push(err.message))
 await p.clock.setFixedTime(new Date(2027,0,3,12,0))
-await p.goto(pathToFileURL(path.resolve('交付/票夹-4.1.0-交互预览.html')).href)
+await p.goto(pathToFileURL(path.resolve('交付/票夹-4.1.1-交互预览.html')).href)
 await p.waitForTimeout(480)
 console.log(await p.evaluate(()=>[document.querySelector('.sketch-card')?.innerText,document.querySelectorAll('.bill').length]))
 const periods=await p.evaluate(()=>{
@@ -48,6 +48,27 @@ const merged=await p.evaluate(()=>{
  return {name:saved.n,unchanged,skipped,guarded}
 })
 assert.deepEqual(merged,{name:'巷口粥铺',unchanged:true,skipped:true,guarded:true})
+const correction=await p.evaluate(()=>{
+ const original={id:'service',n:'旧标题',t:+new Date(2027,0,2,20,10),src:'通知',kind:'out',channel:'微信',account:'微信',
+  amt:361,cat:'饮品',note:'保留备注',categoryChosen:true,backgroundDebit:true,state:'posted',merchantInferred:true}
+ commit([original])
+ const before=balance(accountByName('微信')),count=data.length
+ const doc={type:'image',width:1080,lines:['微信支付','初夏零售','通过零钱扣款','¥3.61','扣费服务：初夏零售','扣费内容：先购后付'].map((s,i)=>({parts:[s],y:180+i*84,h:44}))}
+ detail(original.id)
+ const link=!!$('[data-a=fillPhoto]',layer)
+ readImport({target:original.id,docs:[doc]})
+ const waiting=activeSheet==='fillMerchant'&&findRow(original.id).n===original.n&&val('payeeName')==='初夏零售'
+ savePayee()
+ const after=findRow(original.id)
+ commit([{...original,id:'other',t:+new Date(2027,0,3,9,15),n:'OTHER'}])
+ readImport({docs:[{...doc,lines:[{parts:['今天 09:15'],y:110,h:44},...doc.lines]}]})
+ const offered=activeSheet==='fillMerchant'&&merchantPick?.target?.id==='other'&&findRow('other').n==='OTHER'
+ clearScans();closePanel()
+ commit([{...findRow('other'),deleted:true}])
+ return {link,waiting,offered,name:after.n,kept:after.manual&&after.cat===original.cat&&after.t===original.t&&after.amt===original.amt&&
+  after.note===original.note&&data.length===count&&balance(accountByName('微信'))===before}
+})
+assert.deepEqual(correction,{link:true,waiting:true,offered:true,name:'初夏零售',kept:true})
 await p.locator('button[data-demo="pig"]').click({timeout:2500})
 const diary=await p.evaluate(()=>{
  const before=JSON.stringify(data)

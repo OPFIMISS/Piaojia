@@ -36,7 +36,8 @@ final class DebitNotice {
         return n;
     }
     private static Payee payee(String s){
-        Payee fields=Payee.explicit(s.replaceAll("交易对象|扣费商家|扣款商家|代扣商户|代扣单位|缴费单位|收费单位|收款机构|扣款单位|扣费单位|扣费方|扣款方","商户名称"));
+        s=Payee.stripDescriptions(s);
+        Payee fields=Payee.explicit(s.replaceAll("交易对象|代扣单位|缴费单位|收费单位|收款机构|扣款单位|扣费单位|扣费方|扣款方","商户名称"));
         if(fields!=Payee.NONE)return fields;
         Payee found=Payee.NONE;
         for(Pattern p:new Pattern[]{BENEFICIARY,PREFIX}){
@@ -46,11 +47,10 @@ final class DebitNotice {
         if(found!=Payee.NONE)return found;
         String[] lines=s.split("\\n");
         for(int i=0;i<lines.length;i++){
-            if(!DEBIT.matcher(lines[i]).find())continue;
-            for(int j:new int[]{i-1,i+1}){
-                if(j<0||j>=lines.length||j>0&&lines[j-1].matches("商品(?:名称|说明)?|备注|摘要|扣费内容|付款方|付款人"))continue;
-                found=found.combine(Payee.debit(usable(lines[j])));
-            }
+            String part=lines[i]+(i+1<lines.length?"\n"+lines[i+1]:"");
+            Matcher debit=DEBIT.matcher(part);
+            if(!debit.find()||debit.start()>=lines[i].length()||i==0||i>1&&lines[i-2].matches(Payee.CAPTION))continue;
+            found=found.combine(Payee.debit(usable(lines[i-1])));
         }
         return found;
     }

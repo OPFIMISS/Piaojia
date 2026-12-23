@@ -17,9 +17,14 @@ final class Match {
     static boolean noticeUpdate(org.json.JSONObject row,Trade trade){
         return trade.noticeKeys.length>0&&trade.source.equals("通知")&&
             trade.channel.equals(row.optString("channel"))&&trade.kind.equals(row.optString("kind"))&&
-            (trade.supplementOnly?row.optLong("amt")>0&&"posted".equals(row.optString("state")):
+            (trade.supplementOnly?row.optLong("amt")>0&&(trade.amount==0||trade.amount==row.optLong("amt"))&&"posted".equals(row.optString("state")):
                 trade.amount>0&&trade.amount==row.optLong("amt"))&&Math.abs(trade.time-row.optLong("t"))<=15000&&
             (trade.ref.isEmpty()||row.optString("ref").isEmpty()||trade.ref.equals(row.optString("ref")));
+    }
+    static boolean canRefine(org.json.JSONObject row,Trade update){
+        return row.optBoolean("merchantInferred")&&!row.optBoolean("manual")&&!row.optBoolean("deleted")&&
+                "posted".equals(row.optString("state"))&&"out".equals(update.kind)&&update.payee.explicit&&
+                !update.pending&&noticeUpdate(row,update);
     }
     static boolean canFill(org.json.JSONObject row,String channel,long cents,String name,long now){
         long age=now-row.optLong("t");
