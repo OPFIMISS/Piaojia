@@ -5,17 +5,20 @@ import android.content.*;
 import android.content.pm.*;
 import android.content.res.Configuration;
 import android.graphics.*;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
 import android.provider.MediaStore;
 import android.text.*;
+import android.util.Base64;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.*;
 import android.widget.*;
 import androidx.fragment.app.FragmentActivity;
 import androidx.biometric.*;
+import androidx.core.content.FileProvider;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -326,6 +329,36 @@ public final class Main extends FragmentActivity {
         for(String item:new String[]{"Apricot","Ink","Jade"})if(!item.equals(selected))
             pm.setComponentEnabledSetting(new ComponentName(this,base+item),PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
     }
+    private JSONObject pigImage(JSONObject request,boolean share)throws Exception{
+        String data=request.optString("data"),prefix="data:image/png;base64,";
+        if(!data.startsWith(prefix)||data.length()>8*1024*1024)throw new IllegalArgumentException();
+        byte[] bytes=Base64.decode(data.substring(prefix.length()),Base64.DEFAULT);
+        if(bytes.length<128||bytes.length>4*1024*1024)throw new IllegalArgumentException();
+        String title=request.optString("title","每日猪猪").replaceAll("[\\\\/:*?\"<>|\\r\\n]","_");
+        if(title.isEmpty())title="每日猪猪";
+        String name="票夹-每日猪猪-"+title+"-"+System.currentTimeMillis()+".png";
+        if(share){
+            File dir=new File(getCacheDir(),"shared");if(!dir.exists()&&!dir.mkdirs())throw new IOException();
+            File file=new File(dir,name);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}
+            Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",file);
+            Intent intent=new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ui.post(()->{if(dead||locked)return;try{startActivity(Intent.createChooser(intent,"分享每日猪猪"));}catch(ActivityNotFoundException unavailable){fail("没有可用的分享应用");}});
+            return Book.json("started",true);
+        }
+        if(Build.VERSION.SDK_INT>=29){
+            ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,name);values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/票夹");values.put(MediaStore.Images.Media.IS_PENDING,1);
+            Uri uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);if(uri==null)throw new IOException();
+            try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();out.write(bytes);}
+            values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,values,null,null);
+        }else{
+            File dir=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES+"/票夹");if(!dir.exists()&&!dir.mkdirs())throw new IOException();
+            File file=new File(dir,name);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}
+            MediaScannerConnection.scanFile(this,new String[]{file.getAbsolutePath()},new String[]{"image/png"},null);
+        }
+        return Book.json("saved",true);
+    }
     public final class Bridge {
         @JavascriptInterface public String call(String name,String body){
             if(locked||dead)return "{\"error\":\"请先解锁\"}";
@@ -371,6 +404,8 @@ public final class Main extends FragmentActivity {
                     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://pighub.top/#/")));}
                     catch(ActivityNotFoundException unavailable){fail("没有可用的浏览器");}
                 });break;
+            case "savePig":return pigImage(a,false);
+            case "sharePig":return pigImage(a,true);
             case "recognitionLog":return RecognitionLog.read(this,a);
             case "copyAccess":
             case "copyLog":{

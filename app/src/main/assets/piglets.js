@@ -20,7 +20,7 @@ function pigWallet(){
 }
 function pigTools(index){
  const was=cfg.mascot==='pig'
- return '<div class="pig-tools">'+cap('pigPin',was?'换回原伙伴':'设为首页伙伴','','soft')+cap('pigTickets','贴到小票',index)+'</div>'
+ return '<div class="pig-tools">'+cap('pigPin',was?'换回原伙伴':'设为首页伙伴','','soft')+cap('pigTickets','贴到小票',index,'soft')+cap('pigSave','保存卡片',index,'soft')+cap('pigShare','分享卡片',index)+'</div>'
 }
 function pigPicture(index,date){
  const pig=piglets[index]
@@ -39,7 +39,12 @@ function dailyPig(animate=false){
   (drawn?pigPicture(index,date):envelope)+'</div>'+guest,drawn?pigTools(index):cap('drawPig','拆开今日贴纸'),false,cap('pigBook','贴纸簿','','text'))
  $('.panel',layer).classList.add('pig-panel')
  paintGuest()
- if(animate&&motionEnabled())$('.pig-print',layer)?.animate([{opacity:0,transform:'translateY(18px) rotate(-4deg)'},{opacity:1,transform:'translateY(-4px) rotate(1deg)',offset:.72},{transform:'none'}],{duration:390,easing:'ease-out'})
+ if(animate)animatePigPrint()
+}
+function animatePigPrint(){
+ const print=$('.pig-print',layer)
+ if(!print||!motionEnabled())return
+ print.animate([{opacity:0,transform:'translateY(18px) rotate(-4deg) scale(.98)'},{opacity:1,transform:'translateY(-4px) rotate(1deg) scale(1)',offset:.72},{transform:'none'}],{duration:430,easing:'cubic-bezier(.21,.89,.31,1.06)'})
 }
 function drawPig(){
  if(pigIndex(pigToday()))return dailyPig()
@@ -95,8 +100,9 @@ let viewedPig=-1
 function viewPig(index){
  if(!pigIndex(index)||!pigFound().includes(index))return pigBook()
  viewedPig=index
- panel('viewPig','初见这天','<div class="pig-desk">'+pigPicture(index,String(cfg.pigDiary.found[index]))+'</div>',cap('pigTickets','贴到小票',index),false,'','pigBook')
+ panel('viewPig','初见这天','<div class="pig-desk">'+pigPicture(index,String(cfg.pigDiary.found[index]))+'</div>',cap('pigSave','保存卡片',index,'soft')+cap('pigShare','分享卡片',index)+cap('pigTickets','贴到小票',index,'soft'),false,'','pigBook')
  $('.panel',layer).classList.add('pig-panel')
+ animatePigPrint()
 }
 function pinPig(){
  const remove=cfg.mascot==='pig'
@@ -121,6 +127,46 @@ function pigTickets(index){
   (items?'<div class="rows">'+items+'</div>':empty('receipt-text','还没有近期小票')),'',true,'','backToPig')
 }
 function backToPig(){if(stampPick?.from==='viewPig')viewPig(viewedPig);else dailyPig()}
+function pigCardData(index,caption=''){
+ return new Promise((resolve,reject)=>{
+  if(!pigIndex(index)){reject(new Error('贴纸不存在'));return}
+  const image=new Image()
+  image.onload=()=>{
+   try{
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+    canvas.width=720;canvas.height=930
+    ctx.fillStyle='#fffaf0';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.strokeStyle='#ead4b7';ctx.lineWidth=3;ctx.strokeRect(24,24,672,882)
+    ctx.strokeStyle='#ead4b733';ctx.lineWidth=1
+    for(let x=48;x<696;x+=24){ctx.beginPath();ctx.moveTo(x,24);ctx.lineTo(x,906);ctx.stroke()}
+    for(let y=48;y<906;y+=24){ctx.beginPath();ctx.moveTo(24,y);ctx.lineTo(696,y);ctx.stroke()}
+    ctx.fillStyle='#c36a46';ctx.font='600 24px sans-serif';ctx.fillText('PigHub　/　'+pad(index+1),52,66)
+    ctx.textAlign='right';ctx.fillText(String(cfg.pigDiary?.found?.[index]||today()).replaceAll('-','.'),668,66);ctx.textAlign='left'
+    ctx.fillStyle='#eab75b99';ctx.save();ctx.translate(319,32);ctx.rotate(-.07);ctx.fillRect(0,0,82,25);ctx.restore()
+    const box={x:120,y:105,w:480,h:480},ratio=Math.min(box.w/image.naturalWidth,box.h/image.naturalHeight)
+    const iw=image.naturalWidth*ratio,ih=image.naturalHeight*ratio
+    ctx.drawImage(image,box.x+(box.w-iw)/2,box.y+(box.h-ih)/2,iw,ih)
+    ctx.fillStyle='#503125';ctx.textAlign='center';ctx.font='700 38px PJSerif, serif';ctx.fillText(piglets[index][0],360,655)
+    ctx.strokeStyle='#d6b69c';ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(62,692);ctx.lineTo(658,692);ctx.stroke();ctx.setLineDash([])
+    ctx.font='24px PJSerif, serif';ctx.fillStyle='#694b3d'
+    const text=caption||piglets[index][1],words=Array.from(text);let line='',lines=[]
+    for(const char of words){const next=line+char;if(ctx.measureText(next).width>580&&line){lines.push(line);line=char}else line=next}
+    if(line)lines.push(line);lines.slice(0,3).forEach((row,i)=>ctx.fillText(row,360,747+i*38))
+    ctx.textAlign='left';resolve(canvas.toDataURL('image/png'))
+   }catch(error){reject(error)}
+  }
+  image.onerror=()=>reject(new Error('贴纸图片读取失败'))
+  image.src=pigPhotos[index]
+ })
+}
+function pigExport(index,mode){
+ if(!pigIndex(index))return
+ const print=$('.pig-print',layer),caption=print?.dataset.sticker===String(index)?$('p',print)?.textContent||'':''
+ pigCardData(index,caption).then(data=>{
+  if(native){const result=bridge(mode,{data,title:piglets[index][0]});if(mode==='savePig'&&result.saved)toast('已保存到图片');else if(mode==='sharePig'&&result.started)toast('已打开分享面板');return}
+  const file='票夹-每日猪猪-'+piglets[index][0]+'.png',link=document.createElement('a');link.href=data;link.download=file;link.click();toast(mode==='savePig'?'已保存卡片':'已生成卡片')
+ }).catch(error=>toast(error.message||'卡片生成失败'))
+}
 function stampBill(id,remove=false){
  const row=findRow(id),k=stampPick?.index
  if(!row||row.state==='review'||row.future||(!remove&&!pigFound().includes(k)))return toast('小票已变更')
@@ -180,6 +226,8 @@ function pigAction(a,v,b){
  case 'patPig':patPig(b,+v);break
  case 'pigPin':pinPig();break
  case 'pigTickets':pigTickets(+v);break
+ case 'pigSave':pigExport(+v,'savePig');break
+ case 'pigShare':pigExport(+v,'sharePig');break
  case 'backToPig':backToPig();break
  case 'stampBill':stampBill(v);break
  case 'unstampBill':stampBill(v,true);break

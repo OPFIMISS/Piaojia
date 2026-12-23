@@ -17,7 +17,11 @@ public final class AccessState extends BroadcastReceiver {
     private static final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
 
     static synchronized void settling(){
-        settlingUntil=SystemClock.elapsedRealtime()+8000;
+        // Package replacement can leave both services between the old and new
+        // binder for several seconds. Keep the UI in a checking state during
+        // that window instead of asking the user to toggle an already enabled
+        // system switch.
+        settlingUntil=SystemClock.elapsedRealtime()+18000;
     }
     static void signal(Context c){
         c.sendBroadcast(new Intent(Book.CHANGED).setPackage(c.getPackageName()).putExtra("connection",true));
@@ -66,10 +70,10 @@ public final class AccessState extends BroadcastReceiver {
         long now=SystemClock.elapsedRealtime();
         boolean settling=now<settlingUntil;
         // History can make an unavailable check inconclusive. It never proves a current grant.
-        boolean noticeOff=notificationSetting==0||notificationApi==0&&sp.getLong("noticeConnectedAt",0)==0&&sp.getLong("lastNotice",0)==0;
+        boolean noticeOff=notificationSetting==ServiceHealth.OFF&&notificationApi==ServiceHealth.OFF;
         String noticeState=notices.observe(now,noticeBound,noticeEnabled,noticeOff,settling);
         // The accessibility manager may list only bound services while a package is being replaced.
-        boolean pageOff=accessSetting==0||accessApi==0&&sp.getLong("pageConnectedAt",0)==0&&sp.getLong("lastPage",0)==0;
+        boolean pageOff=accessSetting==ServiceHealth.OFF&&accessApi==ServiceHealth.OFF;
         String pageState=pages.observe(now,pageBound,pageEnabled,pageOff,settling);
         boolean post=false;int channel=-1;
         try{post=c.getSystemService(NotificationManager.class).areNotificationsEnabled();}catch(RuntimeException ignored){}

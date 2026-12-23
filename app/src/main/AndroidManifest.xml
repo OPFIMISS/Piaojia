@@ -21,6 +21,9 @@
         <activity-alias android:name=".Jade" android:exported="true" android:enabled="false" android:targetActivity=".Main" android:icon="@mipmap/ic_jade" android:roundIcon="@mipmap/ic_jade">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths"/>
+        </provider>
         <service android:name=".Capture" android:label="票夹 · 支付通知" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>

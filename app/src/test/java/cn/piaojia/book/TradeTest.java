@@ -65,6 +65,14 @@ public class TradeTest {
         Book.put(cfg,"aliAccount","银行卡");assertEquals("银行卡",Funding.resolve(cfg,t).account);
         assertEquals("支付宝",row.optString("account"));
     }
+    @Test public void selectedChannelRouteCanReplaceAnEarlierCardInference(){
+        JSONObject cfg=Book.json("aliAccount","支付宝");
+        Trade t=new Trade();t.channel="支付宝";t.kind="out";t.account="招商银行借记卡";
+        JSONObject row=Book.json("kind","out","account","招商银行","accountSource","method","channel","支付宝");
+        assertTrue(Funding.enrich(row,Funding.resolve(cfg,t)));
+        assertEquals("支付宝",row.optString("account"));
+        assertEquals("channel",row.optString("accountSource"));
+    }
     @Test public void upgradeSeparatesGrantsCallbacksAndBoundedReconnection(){
         ServiceHealth notice=new ServiceHealth(),page=new ServiceHealth();
         assertTrue(ServiceHealth.granted(0,1,false));

@@ -7,7 +7,7 @@ const p=await b.newPage({viewport:{width:1080,height:860},locale:'zh-CN'})
 const errors=[]
 p.on('pageerror',err=>errors.push(err.message))
 await p.clock.setFixedTime(new Date(2027,0,3,12,0))
-await p.goto(pathToFileURL(path.resolve('交付/票夹-4.1.1-交互预览.html')).href)
+await p.goto(pathToFileURL(path.resolve('交付/票夹-4.5.0-交互预览.html')).href)
 await p.waitForTimeout(480)
 console.log(await p.evaluate(()=>[document.querySelector('.sketch-card')?.innerText,document.querySelectorAll('.bill').length]))
 const periods=await p.evaluate(()=>{
@@ -86,6 +86,14 @@ const diary=await p.evaluate(()=>{
  return {same,marked,clean,found:pigFound().length}
 })
 assert.deepEqual(diary,{same:true,marked:true,clean:true,found:1})
+const pigCopy=await p.evaluate(async()=>{
+ const picks=Object.fromEntries(piglets.filter(p=>['猪打lol','群友变成死猪了'].includes(p[0])).map(p=>[p[0],p.slice(1)]))
+ cfg.pigDiary={days:{[today()]:0},found:{0:today()}}
+ dailyPig()
+ const card=await pigCardData(0)
+ return {lol:picks['猪打lol'][0],group:picks['群友变成死猪了'][0],save:!!$('[data-a=pigSave]',layer),share:!!$('[data-a=pigShare]',layer),png:card.startsWith('data:image/png;base64,')}
+})
+assert.deepEqual(pigCopy,{lol:'这一局打完，先让眼睛歇一会儿。',group:'今天群里很安静，大家都睡着啦。',save:true,share:true,png:true})
 const collection=await p.evaluate(async()=>{
  const names=['微信支付-ＱＱ 音乐会员','PayPal','拼多多','支付宝-淘宝','京东商城','铁路 12306','订单812306789','腾讯视频']
  const matched=names.map(name=>merchantLogo(name)?.[0]||'')

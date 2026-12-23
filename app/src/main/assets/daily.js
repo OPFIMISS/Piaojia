@@ -44,11 +44,19 @@ function serviceSummary(){
  return [['notice','通知'],['page','无障碍']].filter(([key])=>serviceState(key)!=='paused')
   .map(([key,label])=>label+serviceLabel(key).replace('已授权 · ','')).join('，')||'自动记账已暂停'
 }
+function serviceActivity(key){
+ const at=key==='notice'?status.lastNotice:status.lastPage||status.pageEventAt
+ if(!at)return ''
+ return '最近活动 '+(day(at)===today()?'今天':short(at))+' '+clock(at)
+}
 function accessCheck(){
  const line=(key,label,symbol)=>{
   const state=serviceState(key),connected=status[key+'ConnectedAt']
   const time=connected?(day(connected)===today()?'今天':short(connected))+' '+clock(connected):''
-  const sub=state==='connected'&&time?'本次连接 '+time:state==='disconnected'&&time?'上次连接 '+time:
+  const activity=serviceActivity(key)
+  const sub=state==='connected'?[time?'本次连接 '+time:'',activity].filter(Boolean).join(' · '):
+   state==='disconnected'?[time?'上次连接 '+time:'',activity].filter(Boolean).join(' · ')||
+   (key==='notice'?'后台扣费和支付提醒':'核对支付结果与商户'):
    key==='notice'?'后台扣费和支付提醒':'核对支付结果与商户'
   return '<button class="service-line" '+act('permit',key)+'>'+icon(symbol,20)+'<span><b>'+label+'</b><small>'+h(sub)+'</small></span><strong data-state="'+state+'">'+h(serviceLabel(key))+'</strong>'+icon('chevron-right',15)+'</button>'
  }

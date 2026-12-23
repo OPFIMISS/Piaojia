@@ -113,8 +113,9 @@ final class Funding {
         if(described)Book.put(row,"payMethod",next.method);
         if(row.optBoolean("accountChosen")||"chosen".equals(source)||"channel".equals(source)||
                 "unknown".equals(next.source)||old.equals(next.account)&&source.equals(next.source))return described;
+        boolean channelRoute="channel".equals(next.source);
         boolean bankFirst="bank".equals(source)&&"channel".equals(next.source)&&row.optBoolean("bankNotice");
-        if(!old.isEmpty()&&!UNKNOWN.equals(old)&&!"default".equals(source)&&!bankFirst)return described;
+        if(!old.isEmpty()&&!UNKNOWN.equals(old)&&!"default".equals(source)&&!bankFirst&&!channelRoute)return described;
         Book.put(row,"account",next.account,"accountSource",next.source);
         return true;
     }

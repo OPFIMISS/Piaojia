@@ -23,7 +23,7 @@ function paymentLabel(r){
  if(r.future)return ''
  const ch=r.channel,name=r.account
  if(!accountByName(name))return ch?ch+' · 账户待定':'账户待定'
- if(ch===name&&mapKey(ch)&&r.payMethod==='银行卡')return ch+'绑卡'
+ if(ch===name&&mapKey(ch)&&r.payMethod==='银行卡')return ch+' · 绑定银行卡'
  return ch&&name!==ch?ch+' / '+name:name
 }
 function fundingMethod(lines){
@@ -108,7 +108,7 @@ function accountMapping(wallet){
  const explain=()=>{
   $('#route-example',layer).innerHTML=['支付宝','微信'].map(channel=>{
    const name=val(mapKey(channel)),text=name?'从「'+name+'」扣款':'按卡片所属账户扣款'
-   return '<div class="route-line">'+logo({n:channel},31)+'<span><b>'+channel+'绑卡支付</b><small>'+h(text)+'</small></span></div>'
+   return '<div class="route-line">'+logo({n:channel},31)+'<span><b>'+channel+' · 绑定银行卡支付</b><small>'+h(text)+'</small></span></div>'
   }).join('')
  }
  form('aliAccount').onchange=form('wxAccount').onchange=explain

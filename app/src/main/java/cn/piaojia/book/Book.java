@@ -70,7 +70,7 @@ final class Book extends SQLiteOpenHelper {
                         row.optString("src").matches("通知|页面")){
                     JSONObject old=getRow(row.optString("id"));
                     if(old.length()>0&&!old.optString("n").equals(row.optString("n"))){
-                        row.remove("merchantInferred");renamed=row;
+                        row.remove("merchantInferred");row.put("merchantSource","手动编辑");renamed=row;
                     }
                 }
                 writeRow(row,!replace);
@@ -96,6 +96,15 @@ final class Book extends SQLiteOpenHelper {
     static boolean generic(String s){return s.isEmpty()||s.matches("(微信|支付宝)(支付|收款|转账|退款|红包|互转)?|银行卡支付|未识别|未知商户|未识别商户|待补商户|商户待补充");}
     static String norm(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[\\s（）()·-]","");}
     static boolean eqName(String a,String b){return norm(a).equals(norm(b));}
+    private static String merchantSource(Trade t){
+        if(t==null||generic(t.name))return "";
+        if(t.bankNotice)return "银行扣款通知";
+        if(t.serviceMatched)return "服务通知订单匹配";
+        if(t.payee!=null&&t.payee.explicit)return "明确商户字段";
+        if(t.source.equals("页面"))return t.backgroundDebit?"支付页扣费字段":"支付结果页文本";
+        if(t.source.equals("通知"))return t.backgroundDebit?"后台扣费通知":"支付通知文本";
+        return t.source;
+    }
     private JSONObject rule(JSONObject cfg,Trade t){
         JSONObject r=cfg.optJSONObject("rules");
         if(r==null)return null;
@@ -127,7 +136,7 @@ final class Book extends SQLiteOpenHelper {
         if(request.has("scanAt")&&!uniqueScan(row,request))return null;
         String category=row.optString("cat");
         if(!correction&&!row.optBoolean("categoryChosen")&&(category.isEmpty()||"未分类".equals(category)))category=request.optString("cat","未分类");
-        return put(row,"n",n,"cat",category,"manual",true,"merchantInferred",false);
+        return put(row,"n",n,"cat",category,"manual",true,"merchantInferred",false,"merchantSource","手动编辑");
     }
     private static boolean scanChannelMatches(JSONObject row,JSONObject request){
         String channel=request.optString("scanChannel"),old=row.optString("channel");
@@ -250,7 +259,8 @@ final class Book extends SQLiteOpenHelper {
         Trade t=new Trade();t.name=name;t.kind="out";t.cat=Trade.category(name,"out");
         JSONObject saved=rule(prefs,t);
         put(a,"n",name,"cat",a.optBoolean("categoryChosen")?a.optString("cat"):saved==null?t.cat:saved.optString("cat",t.cat),
-            "paired",a.optBoolean("paired")||"通知".equals(a.optString("src")),"pageSession",session,"merchantInferred",inferred);
+            "paired",a.optBoolean("paired")||"通知".equals(a.optString("src")),"pageSession",session,"merchantInferred",inferred,
+            "merchantSource",inferred?"窗口 OCR":"支付结果页文本");
         try{writeRow(a,true);}catch(JSONException|SQLiteException error){return "商户保存失败";}
         changed();Feedback.enriched(app,a,prefs);return "";
     }
@@ -342,6 +352,7 @@ final class Book extends SQLiteOpenHelper {
             }
             Funding.pairBank(cfg(),only,t);
             put(only,"bankPaired",true);
+            if(enrich)put(only,"merchantSource","银行扣款通知");
             writeRow(only,true);
         }
         RecognitionLog.record(app,id,only.optString("channel"),"银行短信通知",enrich?"扣款与原账一致，已补全商户":"扣款已匹配原账，未重复入账");
@@ -416,7 +427,7 @@ final class Book extends SQLiteOpenHelper {
                         }
                         if(enriched){
                             JSONObject remembered=rule(cfg,t);
-                            put(a,"n",t.name,"merchantInferred",!t.payee.explicit,"cat",a.optBoolean("categoryChosen")?a.optString("cat"):remembered==null?t.cat:remembered.optString("cat",t.cat));
+                            put(a,"n",t.name,"merchantInferred",!t.payee.explicit,"merchantSource",merchantSource(t),"cat",a.optBoolean("categoryChosen")?a.optString("cat"):remembered==null?t.cat:remembered.optString("cat",t.cat));
                         }
                         if((cross||enriched||fundingChanged)&&!a.optBoolean("manual")&&!a.optBoolean("deleted")){
                             if(cross)a.put("paired",true);
@@ -455,7 +466,7 @@ final class Book extends SQLiteOpenHelper {
                 if(t.pageSession.isEmpty())t.pageSession=upgrade.optString("pageSession");
                 if(t.ref.isEmpty())t.ref=upgrade.optString("ref");
             }
-            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",funding.account,"accountSource",funding.source,"note","","src",t.source,"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
+            row=json("id",id,"pageSession",t.pageSession,"paired",upgrade!=null,"t",t.time,"amt",t.amount,"currency","CNY","n",t.name,"kind",t.kind,"cat",t.cat,"channel",t.channel,"ref",t.ref,"account",funding.account,"accountSource",funding.source,"note","","src",t.source,"merchantSource",merchantSource(t),"state",t.pending||conflict?"review":"posted","reason",conflict?"可能重复":t.pending?"核对交易信息":"");
             String method=funding.method.isEmpty()&&upgrade!=null?upgrade.optString("payMethod"):funding.method;
             if(!method.isEmpty())row.put("payMethod",method);
             if(upgrade!=null&&upgrade.optBoolean("accountChosen"))row.put("accountChosen",true);

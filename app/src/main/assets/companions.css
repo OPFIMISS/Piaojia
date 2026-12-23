@@ -2,7 +2,7 @@
 .pig-art>img{display:block;width:100%;height:100%;object-fit:contain;border-radius:15%}
 .pig-portrait .pig-art>img{border-radius:12px}
 .pig-mark>img,.pig-pet .pig-art>img,.pig-wallet .pig-art>img{background:#fff;object-fit:cover;border-radius:50%;box-shadow:0 0 0 1.5px #fff}
-.pig-print .pig-portrait{margin-top:13px;margin-bottom:9px}
+.pig-print .pig-portrait{margin-top:13px;margin-bottom:9px;transition:transform .18s cubic-bezier(.22,1.2,.36,1)}.pig-print .pig-portrait:active{transform:scale(.965) rotate(-1deg)}
 .pig-pet .pig-art{width:56px;height:56px;position:absolute;left:50%;bottom:0;transform:translateX(-50%);filter:drop-shadow(0 2px 1px #612b1922)}
 .journey-month .pig-pet .pig-art{width:46px;height:46px;bottom:-1px}
 .pig-wallet>.pig-art,.pig-history .pig-art,.stamp-row>.pig-art{width:34px;height:34px}
@@ -28,7 +28,7 @@
 .pig-heart{color:#bc503f;position:absolute;top:13%;pointer-events:none}.pig-heart svg{fill:#ffb3ab}
 .pig-print h3{font:700 23px PJSerif,serif;color:var(--pig-ink);margin:1px 0 9px}
 .pig-print p{position:relative;margin:0;min-height:46px;display:grid;align-content:center;border-top:1px dashed var(--print-line);width:100%;padding:11px 3px 0;font-size:14px;line-height:1.6}
-.pig-tools{width:100%;display:flex;gap:9px}.pig-tools button{min-height:47px}
+.pig-tools{width:100%;display:flex;flex-wrap:wrap;gap:9px}.pig-tools button{min-height:47px;flex:1 1 calc(50% - 9px);padding-inline:8px}
 .pig-panel .panel-top .text,.guest-link{padding:7px 3px;min-height:44px}
 .guest-strip{display:flex;align-items:center;gap:6px;margin:11px 1px 0;padding:6px 4px 2px}
 .guest-preview{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;padding:6px 0;min-height:53px}

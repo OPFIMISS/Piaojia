@@ -1,5 +1,5 @@
 function settings(){
- panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','4.1.1')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
+ panel('settings','设置','<div class="rows">'+row('appearance','palette','外观与个性','主题 · 壁纸 · 角色')+row('defaultCurrency','coins','默认币种',(currencyNames[cfg.defaultCurrency]||'人民币')+' · '+cfg.defaultCurrency)+row('capture','bot','自动记账','')+row('categories','shapes','分类与规则','')+row('widget','layout-grid','桌面小组件','')+'</div><div class="rows">'+row('security','shield-check','隐私和应用锁',status.pin?'已设密码':'')+row('backup','archive','备份与恢复','本机 · WebDAV')+row('sync','wifi','局域网同步','')+row('ai','sparkles','AI 助手',status.ai?'已配置':'未配置')+'</div>'+section('关于')+'<div class="rows">'+row('privacy','shield','权限与数据说明')+row('about','info','关于票夹','4.5.0')+'</div><div class="bottom-info">票夹　·　把日子一张张收好</div>','',true)
 }
 function merchantHelp(){
  const last=status.merchantStatus||''
@@ -250,7 +250,7 @@ function settingAction(a,v,b){
  case 'classify':{let r=findRow(v);aiRow=v;prepareAI('classify','名称 '+r.n+'，分类 '+cats(r.kind).join('、'));break}
  case 'askAI':working('等待 AI 回复');bridge('ask',{...requestTarget,type:aiType,text:aiPayload});break
  case 'privacy':panel('privacy','权限与数据说明',hint('账本保存在应用私有空间。备份单独加密，卸载前请主动备份。导入只访问选中的文件。截图中的时间、金额与唯一原账相符时直接补齐商户。支付窗口识图默认关闭。开启后按所选范围在本机补全商户，图像随用随清。另行同意提前识别后，可在通知前读取支付成功窗口，商户和金额最多暂存 5 秒。',true)+hint('未读到页面金额时，已有支出的商户候选只在内存中保留 10 分钟，需你确认。商户识别日志只在本机保留最近 100 条处理记录，可暂停或清空。通知记账可独立记录已完成的后台扣费。银行短信通知默认关闭，开启后只处理默认短信应用的银行交易提醒，不读取收件箱。自动记账不依赖网络。仅主动使用 WebDAV、局域网同步、AI 或 PigHub 时联网。每日猪猪内置 '+piglets.length+' 张 PigHub 图片，可离线使用。点开「今日客串」只向 pighub.top 请求图片，不发送账本内容。局域网同步仅交换账单和删除标记。系统可能限制通知内容、页面可见字段和后台运行。')+hint('如不再使用某项服务，请到对应系统设置中撤销授权。'));break
- case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>4.1.1　·　Android</small></div>'+hint('农历与节气数据由 lunar-javascript 生成。每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
+ case 'about':panel('about','票夹','<div class="receipt-detail">'+pet('mint')+'<h2>票夹</h2><small>4.5.0　·　Android</small></div>'+hint('农历与节气数据由 lunar-javascript 生成。每日猪猪图片来自 PigHub，归原作者所有。图标来自 Lucide、Simple Icons、LobeHub Icons 和 IconLibrary，商标归各权利人所有。离线文字识别使用 PP-OCRv4、PP-OCRv6 Small 与 ONNX Runtime。'));break
  default:if(!providerAction(a,v,b))toast('暂时无法执行此操作')
  }
 }
